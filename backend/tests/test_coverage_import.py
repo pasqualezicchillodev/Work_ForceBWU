@@ -31,3 +31,17 @@ def test_csv_import(client):
     assert "Ghost" in res.json()["errors"][0]
     rows = client.get("/api/coverage", params={"team_id": team_id}).json()
     assert {r["hour"]: r["required"] for r in rows} == {9: 3, 10: 4}
+
+
+def test_csv_import_malformed_row(client):
+    team_id = make_team(client)
+    csv_data = (
+        "team,data,fascia,richiesti,richiesti_bilingue\n"
+        "Support,2026-08-03,09:00,3,1\n"
+        "Support,2026-08-03\n"
+    )
+    res = client.post("/api/coverage/import",
+                      files={"file": ("forecast.csv", io.BytesIO(csv_data.encode()), "text/csv")})
+    assert res.status_code == 200
+    assert res.json()["imported"] == 1
+    assert len(res.json()["errors"]) == 1

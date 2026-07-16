@@ -81,7 +81,7 @@ async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
             )
             upsert(db, data)
             imported += 1
-        except (KeyError, ValueError) as e:
+        except (KeyError, ValueError, AttributeError, TypeError) as e:
             errors.append(f"riga {n}: {e}")
     db.commit()
     return {"imported": imported, "errors": errors}
