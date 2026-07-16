@@ -3,6 +3,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="Workforce Planning")
 
+from app.routers import absences, operators, teams
+
+app.include_router(teams.router)
+app.include_router(operators.router)
+app.include_router(absences.router)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
