@@ -1,3 +1,3 @@
 export default function CoveragePage() {
-  return <h2 className="text-lg font-semibold">Coverage</h2>;
+  return <h2 className="text-lg font-semibold">Coperture</h2>;
 }

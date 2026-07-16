@@ -1,3 +1,3 @@
 export default function Absences() {
-  return <h2 className="text-lg font-semibold">Absences</h2>;
+  return <h2 className="text-lg font-semibold">Assenze</h2>;
 }
