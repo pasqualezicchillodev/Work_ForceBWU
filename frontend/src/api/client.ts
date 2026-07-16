@@ -1,0 +1,99 @@
+const API = "http://localhost:8000/api";
+
+export async function api<T>(path: string, opts?: RequestInit): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...opts,
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.status === 204 ? (undefined as T) : res.json();
+}
+
+export interface Team {
+  id: number;
+  name: string;
+  service_hours: Record<string, [number, number] | null>;
+}
+
+export interface Operator {
+  id: number;
+  name: string;
+  weekly_hours: number;
+  max_days_per_week: number;
+  overtime_allowed: boolean;
+  max_overtime_hours: number;
+  skills: string[];
+  team_ids: number[];
+}
+
+export interface Absence {
+  id: number;
+  operator_id: number;
+  type: string;
+  start_date: string;
+  end_date: string;
+  start_hour: number | null;
+  end_hour: number | null;
+}
+
+export interface Coverage {
+  id: number;
+  team_id: number;
+  date: string;
+  hour: number;
+  required: number;
+  required_skill: number;
+  skill: string;
+}
+
+export interface GapAlert {
+  type: "COVERAGE_GAP";
+  team_id: number;
+  date: string;
+  hour: number;
+  missing: number;
+  missing_skill: number;
+  skill: string;
+  reasons: { operator_id: number; name: string; reason: string }[];
+}
+
+export interface SoftAlert {
+  type: "SOFT_VIOLATION";
+  kind: string;
+  spread?: number;
+  changes?: number;
+  counts?: { operator_id: number; name: string; count: number }[];
+}
+
+export type PlanAlert = GapAlert | SoftAlert;
+
+export interface Plan {
+  id: number;
+  name: string;
+  team_ids: number[];
+  start_date: string;
+  end_date: string;
+  status: string;
+  rules: Record<string, unknown>;
+  alerts: PlanAlert[];
+  soft_report: Record<string, number>;
+}
+
+export interface Assignment {
+  id?: number;
+  operator_id: number;
+  team_id: number;
+  date: string;
+  start_hour: number;
+  end_hour: number;
+}
+
+export interface PlanDetail {
+  plan: Plan;
+  assignments: Assignment[];
+}
+
+export interface ValidationResult {
+  violations: { code: string; operator_id: number; date: string; detail: string }[];
+  gaps: { team_id: number; date: string; hour: number; missing: number; missing_skill: number; skill: string }[];
+}
