@@ -7,8 +7,8 @@ from app.solver.validate import validate_assignments
 MON = date(2026, 8, 3)
 
 
-def op(id=1, teams=(1,), skills=()):
-    return OperatorData(id, f"Op{id}", 40, 5, False, 0, tuple(skills), tuple(teams))
+def op(id=1, teams=(1,), skills=(), weekly_hours=40):
+    return OperatorData(id, f"Op{id}", weekly_hours, 5, False, 0, tuple(skills), tuple(teams))
 
 
 def test_double_booking():
@@ -36,6 +36,25 @@ def test_gap_detection_with_skill():
     out = validate_assignments(assignments, [op()], [], coverage, DEFAULT_RULES)
     assert out["gaps"][0]["missing"] == 0
     assert out["gaps"][0]["missing_skill"] == 1
+
+
+def test_not_eligible():
+    assignments = [AssignmentData(1, 2, MON, 9, 17)]
+    out = validate_assignments(assignments, [op(teams=(1,))], [], [], DEFAULT_RULES)
+    assert any(v["code"] == "not_eligible" for v in out["violations"])
+
+
+def test_week_days_limit():
+    assignments = [AssignmentData(1, 1, MON + timedelta(days=i), 9, 13) for i in range(6)]
+    out = validate_assignments(assignments, [op()], [], [], DEFAULT_RULES)
+    assert any(v["code"] == "week_days_limit" for v in out["violations"])
+
+
+def test_week_hours_limit():
+    tue = MON + timedelta(days=1)
+    assignments = [AssignmentData(1, 1, MON, 9, 17), AssignmentData(1, 1, tue, 9, 17)]
+    out = validate_assignments(assignments, [op(weekly_hours=8)], [], [], DEFAULT_RULES)
+    assert any(v["code"] == "week_hours_limit" for v in out["violations"])
 
 
 def test_clean_plan_no_findings():

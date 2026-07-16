@@ -7,8 +7,8 @@ from app.solver.engine import AbsenceData, AssignmentData, Gap, OperatorData
 MON = date(2026, 8, 3)
 
 
-def op(id, name, teams=(1,), skills=()):
-    return OperatorData(id, name, 40, 5, False, 0, tuple(skills), tuple(teams))
+def op(id, name, teams=(1,), skills=(), weekly_hours=40):
+    return OperatorData(id, name, weekly_hours, 5, False, 0, tuple(skills), tuple(teams))
 
 
 def test_absent_reason():
@@ -35,6 +35,40 @@ def test_missing_skill_reason():
     gap = Gap(1, MON, 9, 0, 1, "english")
     out = diagnose_gaps([gap], [], [op(1, "Anna")], [], DEFAULT_RULES)
     assert out[0]["reasons"][0]["reason"] == "missing_skill"
+
+
+def test_already_covering_reason():
+    gap = Gap(1, MON, 10, 1, 0, "english")
+    assignments = [AssignmentData(1, 1, MON, 9, 17)]
+    out = diagnose_gaps([gap], assignments, [op(1, "Anna")], [], DEFAULT_RULES)
+    assert out[0]["reasons"][0]["reason"] == "already_covering"
+
+
+def test_assigned_other_team_reason():
+    gap = Gap(1, MON, 10, 1, 0, "english")
+    assignments = [AssignmentData(1, 2, MON, 9, 17)]
+    out = diagnose_gaps([gap], assignments, [op(1, "Anna", teams=(1, 2))], [], DEFAULT_RULES)
+    assert out[0]["reasons"][0]["reason"] == "assigned_other_team"
+
+
+def test_already_assigned_today_reason():
+    gap = Gap(1, MON, 10, 1, 0, "english")
+    assignments = [AssignmentData(1, 1, MON, 14, 18)]
+    out = diagnose_gaps([gap], assignments, [op(1, "Anna")], [], DEFAULT_RULES)
+    assert out[0]["reasons"][0]["reason"] == "already_assigned_today"
+
+
+def test_week_hours_limit_reason():
+    gap = Gap(1, date(2026, 8, 5), 9, 1, 0, "english")
+    assignments = [AssignmentData(1, 1, MON, 9, 17)]
+    out = diagnose_gaps([gap], assignments, [op(1, "Anna", weekly_hours=8)], [], DEFAULT_RULES)
+    assert out[0]["reasons"][0]["reason"] == "week_hours_limit"
+
+
+def test_available_tradeoff_reason():
+    gap = Gap(1, MON, 9, 1, 0, "english")
+    out = diagnose_gaps([gap], [], [op(2, "Luca")], [], DEFAULT_RULES)
+    assert out[0]["reasons"][0]["reason"] == "available_tradeoff"
 
 
 def test_soft_alerts_weekend():
