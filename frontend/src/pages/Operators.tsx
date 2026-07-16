@@ -84,7 +84,7 @@ export default function Operators() {
               <td className="text-right space-x-2">
                 <button className="text-blue-600" onClick={() => edit(o)}>Modifica</button>
                 <button className="text-red-600"
-                  onClick={() => api(`/operators/${o.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message))}>Elimina</button>
+                  onClick={() => { setError(null); api(`/operators/${o.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message)); }}>Elimina</button>
               </td>
             </tr>
           ))}

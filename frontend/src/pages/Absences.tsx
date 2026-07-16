@@ -58,7 +58,7 @@ export default function Absences() {
               <td>{a.end_date}</td>
               <td className="text-right">
                 <button className="text-red-600"
-                  onClick={() => api(`/absences/${a.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message))}>Elimina</button>
+                  onClick={() => { setError(null); api(`/absences/${a.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message)); }}>Elimina</button>
               </td>
             </tr>
           ))}
