@@ -1,0 +1,174 @@
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date as Date, timedelta
+
+from ortools.sat.python import cp_model
+
+
+@dataclass(frozen=True)
+class OperatorData:
+    id: int
+    name: str
+    weekly_hours: int
+    max_days_per_week: int
+    overtime_allowed: bool
+    max_overtime_hours: int
+    skills: tuple
+    team_ids: tuple
+
+
+@dataclass(frozen=True)
+class AbsenceData:
+    operator_id: int
+    start_date: Date
+    end_date: Date
+    start_hour: int | None = None
+    end_hour: int | None = None
+
+
+@dataclass(frozen=True)
+class CoverageData:
+    team_id: int
+    date: Date
+    hour: int
+    required: int
+    required_skill: int = 0
+    skill: str = "english"
+
+
+@dataclass(frozen=True)
+class AssignmentData:
+    operator_id: int
+    team_id: int
+    date: Date
+    start_hour: int
+    end_hour: int
+
+
+@dataclass(frozen=True)
+class Gap:
+    team_id: int
+    date: Date
+    hour: int
+    missing: int
+    missing_skill: int
+    skill: str
+
+
+@dataclass
+class SolveResult:
+    status: str
+    assignments: list = field(default_factory=list)
+    gaps: list = field(default_factory=list)
+    soft_report: dict = field(default_factory=dict)
+
+
+def is_absent(op_id, day, start_hour, end_hour, absences) -> bool:
+    for a in absences:
+        if a.operator_id != op_id or not (a.start_date <= day <= a.end_date):
+            continue
+        if a.start_hour is None:
+            return True
+        if start_hour < a.end_hour and a.start_hour < end_hour:
+            return True
+    return False
+
+
+def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
+    model = cp_model.CpModel()
+    dates = sorted({s.date for s in catalog})
+    slots_by_date = defaultdict(list)
+    for i, s in enumerate(catalog):
+        slots_by_date[s.date].append(i)
+
+    # variabili: x[op, slot] solo se team abilitato e non assente
+    x = {}
+    for op in operators:
+        for i, s in enumerate(catalog):
+            if s.team_id not in op.team_ids:
+                continue
+            if is_absent(op.id, s.date, s.start_hour, s.end_hour, absences):
+                continue
+            x[(op.id, i)] = model.NewBoolVar(f"x_{op.id}_{i}")
+
+    def op_slot_vars(op_id, day):
+        return [(i, x[(op_id, i)]) for i in slots_by_date.get(day, []) if (op_id, i) in x]
+
+    # H1: max 1 turno/giorno; worked[op, giorno]
+    worked = {}
+    for op in operators:
+        for d in dates:
+            day_vars = [v for _, v in op_slot_vars(op.id, d)]
+            w = model.NewBoolVar(f"w_{op.id}_{d}")
+            if day_vars:
+                model.AddAtMostOne(day_vars)
+                model.AddMaxEquality(w, day_vars)
+            else:
+                model.Add(w == 0)
+            worked[(op.id, d)] = w
+
+    # settimane ISO nel periodo
+    weeks = defaultdict(list)
+    for d in dates:
+        weeks[d.isocalendar()[:2]].append(d)
+
+    for op in operators:
+        cap_hours = op.weekly_hours + (op.max_overtime_hours if op.overtime_allowed else 0)
+        for wdates in weeks.values():
+            days_worked = sum(worked[(op.id, d)] for d in wdates)
+            model.Add(days_worked <= op.max_days_per_week)                 # H3
+            if len(wdates) == 7:                                            # H4: solo settimane piene
+                model.Add(days_worked <= 7 - rules["min_rest_days_per_week"])
+            hour_terms = []
+            for d in wdates:
+                for i, v in op_slot_vars(op.id, d):
+                    s = catalog[i]
+                    hour_terms.append((s.end_hour - s.start_hour) * v)
+            if hour_terms:
+                model.Add(sum(hour_terms) <= cap_hours)                     # H5
+
+    # H6: riposo minimo tra turni di giorni consecutivi
+    min_rest = rules["min_rest_hours_between_shifts"]
+    for op in operators:
+        for d in dates:
+            nxt = d + timedelta(days=1)
+            for i, v1 in op_slot_vars(op.id, d):
+                for j, v2 in op_slot_vars(op.id, nxt):
+                    if 24 - catalog[i].end_hour + catalog[j].start_hour < min_rest:
+                        model.AddAtMostOne([v1, v2])
+
+    # copertura con slack: il piano esce sempre, i buchi diventano Gap
+    shortfall = {}
+    for c in coverage:
+        covering = []
+        for op in operators:
+            for i, v in op_slot_vars(op.id, c.date):
+                s = catalog[i]
+                if s.team_id == c.team_id and s.start_hour <= c.hour < s.end_hour:
+                    covering.append(v)
+        sf = model.NewIntVar(0, c.required, f"sf_{c.team_id}_{c.date}_{c.hour}")
+        model.Add(sum(covering) + sf >= c.required)
+        shortfall[(c.team_id, c.date, c.hour)] = sf
+
+    model.Minimize(rules["weight_shortfall"] * sum(shortfall.values()))
+
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = rules["solver_timeout_seconds"]
+    solver.parameters.num_workers = 8
+    status = solver.Solve(model)
+    if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return SolveResult(status="INFEASIBLE")
+
+    assignments = sorted(
+        (AssignmentData(op_id, catalog[i].team_id, catalog[i].date,
+                        catalog[i].start_hour, catalog[i].end_hour)
+         for (op_id, i), v in x.items() if solver.Value(v) == 1),
+        key=lambda a: (a.date, a.team_id, a.start_hour, a.operator_id),
+    )
+    cov_by_key = {(c.team_id, c.date, c.hour): c for c in coverage}
+    gaps = []
+    for key, sf in shortfall.items():
+        if solver.Value(sf) > 0:
+            c = cov_by_key[key]
+            gaps.append(Gap(c.team_id, c.date, c.hour, solver.Value(sf), 0, c.skill))
+    return SolveResult(status=solver.StatusName(status), assignments=assignments, gaps=gaps)
