@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { api, PlanDetail } from "../api/client";
+import { api, Operator, PlanDetail, Team } from "../api/client";
+import ScheduleGrid from "../components/ScheduleGrid";
+import AlertsPanel from "../components/AlertsPanel";
 
 type Tab = "grid" | "heatmap" | "alerts";
 
@@ -10,9 +12,15 @@ export default function PlanDetailPage() {
   const [tab, setTab] = useState<Tab>("grid");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [operators, setOperators] = useState<Operator[]>([]);
 
   const load = useCallback(() => api<PlanDetail>(`/plans/${id}`).then(setDetail), [id]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    api<Team[]>("/teams").then(setTeams);
+    api<Operator[]>("/operators").then(setOperators);
+  }, []);
 
   const run = async () => {
     setError(null);
@@ -52,9 +60,11 @@ export default function PlanDetailPage() {
             </button>
           ))}
       </div>
-      {tab === "grid" && <div>Griglia turni (Task 15)</div>}
+      {tab === "grid" && (
+        <ScheduleGrid detail={detail} teams={teams} operators={operators} onChanged={load} />
+      )}
       {tab === "heatmap" && <div>Heatmap copertura (Task 16)</div>}
-      {tab === "alerts" && <div>Alert (Task 15)</div>}
+      {tab === "alerts" && <AlertsPanel alerts={plan.alerts} operators={operators} />}
     </div>
   );
 }
