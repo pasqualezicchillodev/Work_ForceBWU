@@ -29,7 +29,7 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { setAssignments(detail.assignments); setDirty(false); }, [detail]);
+  useEffect(() => { setAssignments(detail.assignments); setDirty(false); setEditing(null); setValidation(null); setError(null); }, [detail]);
 
   const dates = datesOf(detail.plan);
   const planOps = operators.filter((o) => o.team_ids.some((t) => detail.plan.team_ids.includes(t)));
