@@ -1,0 +1,117 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import Absence, Assignment, CoverageRequirement, Operator, Plan, Team
+from app.rules import DEFAULT_RULES
+from app.schemas import AssignmentIn, AssignmentOut, PlanIn, PlanOut
+from app.solver.catalog import generate_catalog
+from app.solver.diagnostics import diagnose_gaps, soft_alerts
+from app.solver.engine import AbsenceData, AssignmentData, CoverageData, OperatorData, solve_plan
+from app.solver.validate import validate_assignments
+
+router = APIRouter(prefix="/api/plans", tags=["plans"])
+
+
+def get_plan_or_404(db: Session, plan_id: int) -> Plan:
+    plan = db.get(Plan, plan_id)
+    if not plan:
+        raise HTTPException(404, "Piano non trovato")
+    return plan
+
+
+def load_solver_inputs(db: Session, plan: Plan):
+    teams = db.query(Team).filter(Team.id.in_(plan.team_ids)).all()
+    operators = [
+        OperatorData(o.id, o.name, o.weekly_hours, o.max_days_per_week,
+                     o.overtime_allowed, o.max_overtime_hours,
+                     tuple(o.skills), tuple(o.team_ids))
+        for o in db.query(Operator).all()
+        if set(o.team_ids) & set(plan.team_ids)
+    ]
+    absences = [AbsenceData(a.operator_id, a.start_date, a.end_date, a.start_hour, a.end_hour)
+                for a in db.query(Absence).all()]
+    coverage = [CoverageData(c.team_id, c.date, c.hour, c.required, c.required_skill, c.skill)
+                for c in db.query(CoverageRequirement).filter(
+                    CoverageRequirement.team_id.in_(plan.team_ids),
+                    CoverageRequirement.date >= plan.start_date,
+                    CoverageRequirement.date <= plan.end_date).all()]
+    return teams, operators, absences, coverage
+
+
+def db_assignments_as_data(db: Session, plan_id: int) -> list[AssignmentData]:
+    return [AssignmentData(a.operator_id, a.team_id, a.date, a.start_hour, a.end_hour)
+            for a in db.query(Assignment).filter_by(plan_id=plan_id).all()]
+
+
+def run_validation(db: Session, plan: Plan) -> dict:
+    _, operators, absences, coverage = load_solver_inputs(db, plan)
+    return validate_assignments(db_assignments_as_data(db, plan.id),
+                                operators, absences, coverage, plan.rules)
+
+
+@router.post("", response_model=PlanOut)
+def create_plan(data: PlanIn, db: Session = Depends(get_db)):
+    plan = Plan(name=data.name, team_ids=data.team_ids, start_date=data.start_date,
+                end_date=data.end_date, rules={**DEFAULT_RULES, **data.rules})
+    db.add(plan)
+    db.commit()
+    db.refresh(plan)
+    return plan
+
+
+@router.get("", response_model=list[PlanOut])
+def list_plans(db: Session = Depends(get_db)):
+    return db.query(Plan).order_by(Plan.created_at.desc()).all()
+
+
+@router.get("/{plan_id}")
+def get_plan(plan_id: int, db: Session = Depends(get_db)):
+    plan = get_plan_or_404(db, plan_id)
+    rows = db.query(Assignment).filter_by(plan_id=plan_id).order_by(
+        Assignment.date, Assignment.start_hour).all()
+    return {"plan": PlanOut.model_validate(plan),
+            "assignments": [AssignmentOut.model_validate(a) for a in rows]}
+
+
+@router.delete("/{plan_id}", status_code=204)
+def delete_plan(plan_id: int, db: Session = Depends(get_db)):
+    plan = get_plan_or_404(db, plan_id)
+    db.query(Assignment).filter_by(plan_id=plan_id).delete()
+    db.delete(plan)
+    db.commit()
+
+
+@router.post("/{plan_id}/run")
+def run_plan(plan_id: int, db: Session = Depends(get_db)):
+    plan = get_plan_or_404(db, plan_id)
+    teams, operators, absences, coverage = load_solver_inputs(db, plan)
+    catalog = generate_catalog(teams, plan.start_date, plan.end_date,
+                               plan.rules["shift_durations"])
+    result = solve_plan(operators, absences, coverage, catalog, plan.rules)
+    db.query(Assignment).filter_by(plan_id=plan.id).delete()
+    for a in result.assignments:
+        db.add(Assignment(plan_id=plan.id, operator_id=a.operator_id, team_id=a.team_id,
+                          date=a.date, start_hour=a.start_hour, end_hour=a.end_hour))
+    plan.alerts = (diagnose_gaps(result.gaps, result.assignments, operators, absences, plan.rules)
+                   + soft_alerts(result.assignments, operators, result.soft_report, plan.rules))
+    plan.soft_report = result.soft_report
+    plan.status = "solved"
+    db.commit()
+    return {"status": result.status, "assignments": len(result.assignments),
+            "alerts": plan.alerts, "soft_report": plan.soft_report}
+
+
+@router.put("/{plan_id}/assignments")
+def replace_assignments(plan_id: int, data: list[AssignmentIn], db: Session = Depends(get_db)):
+    plan = get_plan_or_404(db, plan_id)
+    db.query(Assignment).filter_by(plan_id=plan.id).delete()
+    for item in data:
+        db.add(Assignment(plan_id=plan.id, **item.model_dump()))
+    db.commit()
+    return run_validation(db, plan)
+
+
+@router.post("/{plan_id}/validate")
+def validate_plan(plan_id: int, db: Session = Depends(get_db)):
+    return run_validation(db, get_plan_or_404(db, plan_id))
