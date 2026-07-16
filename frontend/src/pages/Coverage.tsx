@@ -6,12 +6,12 @@ const DAYS: [number, string][] = [[0, "Lun"], [1, "Mar"], [2, "Mer"], [3, "Gio"]
 
 function datesBetween(from: string, to: string, weekdays: number[]): string[] {
   const out: string[] = [];
-  const d = new Date(from);
-  const end = new Date(to);
+  const d = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
   while (d <= end) {
-    const wd = (d.getDay() + 6) % 7; // getDay: 0=dom → 0=lun
+    const wd = (d.getUTCDay() + 6) % 7; // getUTCDay: 0=dom → 0=lun
     if (weekdays.includes(wd)) out.push(d.toISOString().slice(0, 10));
-    d.setDate(d.getDate() + 1);
+    d.setUTCDate(d.getUTCDate() + 1);
   }
   return out;
 }
