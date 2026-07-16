@@ -1,0 +1,33 @@
+import io
+
+
+def make_team(client, name="Support"):
+    return client.post("/api/teams", json={"name": name}).json()["id"]
+
+
+def test_coverage_upsert(client):
+    team_id = make_team(client)
+    body = {"team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 3, "required_skill": 1}
+    assert client.post("/api/coverage", json=body).status_code == 200
+    body["required"] = 5
+    client.post("/api/coverage", json=body)
+    rows = client.get("/api/coverage", params={"team_id": team_id}).json()
+    assert len(rows) == 1
+    assert rows[0]["required"] == 5
+
+
+def test_csv_import(client):
+    team_id = make_team(client)
+    csv_data = (
+        "team,data,fascia,richiesti,richiesti_bilingue\n"
+        "Support,2026-08-03,09:00,3,1\n"
+        "Support,2026-08-03,10,4,2\n"
+        "Ghost,2026-08-03,11,1,0\n"
+    )
+    res = client.post("/api/coverage/import",
+                      files={"file": ("forecast.csv", io.BytesIO(csv_data.encode()), "text/csv")})
+    assert res.status_code == 200
+    assert res.json()["imported"] == 2
+    assert "Ghost" in res.json()["errors"][0]
+    rows = client.get("/api/coverage", params={"team_id": team_id}).json()
+    assert {r["hour"]: r["required"] for r in rows} == {9: 3, 10: 4}
