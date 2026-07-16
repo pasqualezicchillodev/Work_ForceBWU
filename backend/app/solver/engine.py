@@ -222,11 +222,14 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
         rules["weight_shortfall"] * total_slack
         + rules["weight_fairness"] * (weekend_spread + evening_spread)
         + rules["weight_stability"] * sum(start_changes)
+        # turni non necessari mai co-ottimi; coefficiente 1 < ogni peso configurato
+        + sum(x.values())
     )
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = rules["solver_timeout_seconds"]
     solver.parameters.num_workers = 8
+    solver.parameters.random_seed = 0
     status = solver.Solve(model)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return SolveResult(status="INFEASIBLE")

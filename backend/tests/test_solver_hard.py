@@ -84,3 +84,10 @@ def test_team_eligibility():
     r = solve_plan([op(teams=(2,))], [], [cov(MON)], [slot(MON)], DEFAULT_RULES)
     assert r.assignments == []
     assert len(r.gaps) == 1
+
+
+def test_no_spurious_assignments():
+    # due operatori disponibili, serve 1 solo turno: il solver non deve assegnare turni inutili
+    ops = [op(1), op(2, name="Luca")]
+    r = solve_plan(ops, [], [cov(MON)], [slot(MON)], DEFAULT_RULES)
+    assert len(r.assignments) == 1
