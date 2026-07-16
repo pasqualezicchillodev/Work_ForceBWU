@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { api, Operator, PlanDetail, Team } from "../api/client";
+import { api, Coverage, Operator, PlanDetail, Team } from "../api/client";
 import ScheduleGrid from "../components/ScheduleGrid";
 import AlertsPanel from "../components/AlertsPanel";
+import CoverageHeatmap from "../components/CoverageHeatmap";
 
 type Tab = "grid" | "heatmap" | "alerts";
 
@@ -14,6 +15,7 @@ export default function PlanDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
   const [operators, setOperators] = useState<Operator[]>([]);
+  const [coverage, setCoverage] = useState<Coverage[]>([]);
 
   const load = useCallback(() => api<PlanDetail>(`/plans/${id}`).then(setDetail), [id]);
   useEffect(() => { load(); }, [load]);
@@ -21,6 +23,12 @@ export default function PlanDetailPage() {
     api<Team[]>("/teams").then(setTeams);
     api<Operator[]>("/operators").then(setOperators);
   }, []);
+  useEffect(() => {
+    if (!detail) return;
+    Promise.all(detail.plan.team_ids.map((t) =>
+      api<Coverage[]>(`/coverage?team_id=${t}&date_from=${detail.plan.start_date}&date_to=${detail.plan.end_date}`)))
+      .then((lists) => setCoverage(lists.flat()));
+  }, [detail]);
 
   const run = async () => {
     setError(null);
@@ -63,7 +71,7 @@ export default function PlanDetailPage() {
       {tab === "grid" && (
         <ScheduleGrid detail={detail} teams={teams} operators={operators} onChanged={load} />
       )}
-      {tab === "heatmap" && <div>Heatmap copertura (Task 16)</div>}
+      {tab === "heatmap" && <CoverageHeatmap detail={detail} coverage={coverage} teams={teams} />}
       {tab === "alerts" && <AlertsPanel alerts={plan.alerts} operators={operators} />}
     </div>
   );
