@@ -137,20 +137,30 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
                     if 24 - catalog[i].end_hour + catalog[j].start_hour < min_rest:
                         model.AddAtMostOne([v1, v2])
 
-    # copertura con slack: il piano esce sempre, i buchi diventano Gap
+    # copertura con slack (totale + skill): il piano esce sempre, i buchi diventano Gap
     shortfall = {}
+    skill_shortfall = {}
     for c in coverage:
-        covering = []
+        covering, covering_skilled = [], []
         for op in operators:
+            has_skill = c.skill in op.skills
             for i, v in op_slot_vars(op.id, c.date):
                 s = catalog[i]
                 if s.team_id == c.team_id and s.start_hour <= c.hour < s.end_hour:
                     covering.append(v)
+                    if has_skill:
+                        covering_skilled.append(v)
+        key = (c.team_id, c.date, c.hour)
         sf = model.NewIntVar(0, c.required, f"sf_{c.team_id}_{c.date}_{c.hour}")
         model.Add(sum(covering) + sf >= c.required)
-        shortfall[(c.team_id, c.date, c.hour)] = sf
+        shortfall[key] = sf
+        if c.required_skill > 0:
+            sfs = model.NewIntVar(0, c.required_skill, f"sfs_{c.team_id}_{c.date}_{c.hour}")
+            model.Add(sum(covering_skilled) + sfs >= c.required_skill)
+            skill_shortfall[key] = sfs
 
-    model.Minimize(rules["weight_shortfall"] * sum(shortfall.values()))
+    total_slack = sum(shortfall.values()) + sum(skill_shortfall.values())
+    model.Minimize(rules["weight_shortfall"] * total_slack)
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = rules["solver_timeout_seconds"]
@@ -167,8 +177,9 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
     )
     cov_by_key = {(c.team_id, c.date, c.hour): c for c in coverage}
     gaps = []
-    for key, sf in shortfall.items():
-        if solver.Value(sf) > 0:
-            c = cov_by_key[key]
-            gaps.append(Gap(c.team_id, c.date, c.hour, solver.Value(sf), 0, c.skill))
+    for key, c in cov_by_key.items():
+        missing = solver.Value(shortfall[key])
+        missing_skill = solver.Value(skill_shortfall[key]) if key in skill_shortfall else 0
+        if missing > 0 or missing_skill > 0:
+            gaps.append(Gap(c.team_id, c.date, c.hour, missing, missing_skill, c.skill))
     return SolveResult(status=solver.StatusName(status), assignments=assignments, gaps=gaps)
