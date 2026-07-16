@@ -8,13 +8,19 @@ export default function Absences() {
   const [absences, setAbsences] = useState<Absence[]>([]);
   const [operators, setOperators] = useState<Operator[]>([]);
   const [form, setForm] = useState(empty);
+  const [error, setError] = useState<string | null>(null);
 
   const load = () => api<Absence[]>("/absences").then(setAbsences);
   useEffect(() => { load(); api<Operator[]>("/operators").then(setOperators); }, []);
 
   const save = async () => {
-    await api("/absences", { method: "POST", body: JSON.stringify(form) });
-    setForm(empty); load();
+    setError(null);
+    try {
+      await api("/absences", { method: "POST", body: JSON.stringify(form) });
+      setForm(empty); load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
   };
 
   const opName = (id: number) => operators.find((o) => o.id === id)?.name ?? id;
@@ -23,6 +29,7 @@ export default function Absences() {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Assenze</h2>
+      {error && <div className="rounded border border-red-300 bg-red-50 text-red-800 px-3 py-2 text-xs">{error}</div>}
       <div className="rounded border p-4 flex gap-2 items-end flex-wrap max-w-2xl">
         <select className="border rounded px-2 py-1" value={form.operator_id}
           onChange={(e) => setForm({ ...form, operator_id: Number(e.target.value) })}>
@@ -51,7 +58,7 @@ export default function Absences() {
               <td>{a.end_date}</td>
               <td className="text-right">
                 <button className="text-red-600"
-                  onClick={() => api(`/absences/${a.id}`, { method: "DELETE" }).then(load)}>Elimina</button>
+                  onClick={() => api(`/absences/${a.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message))}>Elimina</button>
               </td>
             </tr>
           ))}

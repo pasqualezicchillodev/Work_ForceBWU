@@ -22,15 +22,21 @@ export default function Teams() {
   const [name, setName] = useState("");
   const [hours, setHours] = useState<Record<string, string>>(emptyHours());
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = () => api<Team[]>("/teams").then(setTeams);
   useEffect(() => { load(); }, []);
 
   const save = async () => {
-    const body = JSON.stringify({ name, service_hours: parseHours(hours) });
-    if (editingId) await api(`/teams/${editingId}`, { method: "PUT", body });
-    else await api("/teams", { method: "POST", body });
-    setName(""); setHours(emptyHours()); setEditingId(null); load();
+    setError(null);
+    try {
+      const body = JSON.stringify({ name, service_hours: parseHours(hours) });
+      if (editingId) await api(`/teams/${editingId}`, { method: "PUT", body });
+      else await api("/teams", { method: "POST", body });
+      setName(""); setHours(emptyHours()); setEditingId(null); load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
   };
 
   const edit = (t: Team) => {
@@ -42,6 +48,7 @@ export default function Teams() {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Team</h2>
+      {error && <div className="rounded border border-red-300 bg-red-50 text-red-800 px-3 py-2 text-xs">{error}</div>}
       <div className="rounded border p-4 space-y-2 max-w-xl">
         <input className="border rounded px-2 py-1 w-full" placeholder="Nome team"
           value={name} onChange={(e) => setName(e.target.value)} />
@@ -71,7 +78,7 @@ export default function Teams() {
               <td className="text-right space-x-2">
                 <button className="text-blue-600" onClick={() => edit(t)}>Modifica</button>
                 <button className="text-red-600"
-                  onClick={() => api(`/teams/${t.id}`, { method: "DELETE" }).then(load)}>Elimina</button>
+                  onClick={() => api(`/teams/${t.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message))}>Elimina</button>
               </td>
             </tr>
           ))}

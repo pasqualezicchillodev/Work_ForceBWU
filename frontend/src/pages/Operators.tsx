@@ -9,18 +9,24 @@ export default function Operators() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [form, setForm] = useState(empty);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = () => api<Operator[]>("/operators").then(setOperators);
   useEffect(() => { load(); api<Team[]>("/teams").then(setTeams); }, []);
 
   const save = async () => {
-    const body = JSON.stringify({
-      ...form,
-      skills: form.skills.split(",").map((s) => s.trim()).filter(Boolean),
-    });
-    if (editingId) await api(`/operators/${editingId}`, { method: "PUT", body });
-    else await api("/operators", { method: "POST", body });
-    setForm(empty); setEditingId(null); load();
+    setError(null);
+    try {
+      const body = JSON.stringify({
+        ...form,
+        skills: form.skills.split(",").map((s) => s.trim()).filter(Boolean),
+      });
+      if (editingId) await api(`/operators/${editingId}`, { method: "PUT", body });
+      else await api("/operators", { method: "POST", body });
+      setForm(empty); setEditingId(null); load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
   };
 
   const edit = (o: Operator) => {
@@ -35,6 +41,7 @@ export default function Operators() {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Operatori</h2>
+      {error && <div className="rounded border border-red-300 bg-red-50 text-red-800 px-3 py-2 text-xs">{error}</div>}
       <div className="rounded border p-4 space-y-2 max-w-xl">
         <input className="border rounded px-2 py-1 w-full" placeholder="Nome"
           value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -77,7 +84,7 @@ export default function Operators() {
               <td className="text-right space-x-2">
                 <button className="text-blue-600" onClick={() => edit(o)}>Modifica</button>
                 <button className="text-red-600"
-                  onClick={() => api(`/operators/${o.id}`, { method: "DELETE" }).then(load)}>Elimina</button>
+                  onClick={() => api(`/operators/${o.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message))}>Elimina</button>
               </td>
             </tr>
           ))}
