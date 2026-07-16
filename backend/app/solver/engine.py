@@ -160,7 +160,69 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
             skill_shortfall[key] = sfs
 
     total_slack = sum(shortfall.values()) + sum(skill_shortfall.values())
-    model.Minimize(rules["weight_shortfall"] * total_slack)
+
+    # --- soft: equità weekend e serali (spread max-min tra operatori) ---
+    horizon_days = len(dates)
+    weekend_dates = [d for d in dates if d.weekday() >= 5]
+    evening_h = rules["evening_start_hour"]
+
+    def spread_of(counts):
+        mx = model.NewIntVar(0, horizon_days, "mx")
+        mn = model.NewIntVar(0, horizon_days, "mn")
+        model.AddMaxEquality(mx, counts)
+        model.AddMinEquality(mn, counts)
+        return mx - mn
+
+    weekend_spread = 0
+    evening_spread = 0
+    if len(operators) >= 2:
+        if weekend_dates:
+            wk_counts = []
+            for op in operators:
+                cnt = model.NewIntVar(0, horizon_days, f"wk_{op.id}")
+                model.Add(cnt == sum(worked[(op.id, d)] for d in weekend_dates))
+                wk_counts.append(cnt)
+            weekend_spread = spread_of(wk_counts)
+        ev_counts = []
+        has_evening = any(s.end_hour >= evening_h for s in catalog)
+        if has_evening:
+            for op in operators:
+                terms = [v for (oid, i), v in x.items()
+                         if oid == op.id and catalog[i].end_hour >= evening_h]
+                cnt = model.NewIntVar(0, horizon_days, f"ev_{op.id}")
+                model.Add(cnt == sum(terms))  # sum([]) == 0
+                ev_counts.append(cnt)
+            evening_spread = spread_of(ev_counts)
+
+    # --- soft: stabilità orario di inizio tra giorni consecutivi lavorati ---
+    start_changes = []
+    start_var = {}
+    for op in operators:
+        for d in dates:
+            sv = model.NewIntVar(-1, 23, f"start_{op.id}_{d}")
+            expr = sum(catalog[i].start_hour * v for i, v in op_slot_vars(op.id, d))
+            model.Add(sv == expr - (1 - worked[(op.id, d)]))
+            start_var[(op.id, d)] = sv
+    for op in operators:
+        for d in dates:
+            nxt = d + timedelta(days=1)
+            if (op.id, nxt) not in start_var:
+                continue
+            both = model.NewBoolVar(f"both_{op.id}_{d}")
+            model.AddBoolAnd([worked[(op.id, d)], worked[(op.id, nxt)]]).OnlyEnforceIf(both)
+            model.AddBoolOr([worked[(op.id, d)].Not(), worked[(op.id, nxt)].Not()]).OnlyEnforceIf(both.Not())
+            same = model.NewBoolVar(f"same_{op.id}_{d}")
+            model.Add(start_var[(op.id, d)] == start_var[(op.id, nxt)]).OnlyEnforceIf(same)
+            model.Add(start_var[(op.id, d)] != start_var[(op.id, nxt)]).OnlyEnforceIf(same.Not())
+            chg = model.NewBoolVar(f"chg_{op.id}_{d}")
+            model.Add(chg >= both - same)
+            start_changes.append(chg)
+
+    model.Minimize(
+        rules["weight_shortfall"] * total_slack
+        + rules["weight_fairness"] * (weekend_spread + evening_spread)
+        + rules["weight_stability"] * sum(start_changes)
+    )
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = rules["solver_timeout_seconds"]
@@ -182,4 +244,10 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
         missing_skill = solver.Value(skill_shortfall[key]) if key in skill_shortfall else 0
         if missing > 0 or missing_skill > 0:
             gaps.append(Gap(c.team_id, c.date, c.hour, missing, missing_skill, c.skill))
-    return SolveResult(status=solver.StatusName(status), assignments=assignments, gaps=gaps)
+    soft_report = {
+        "weekend_spread": solver.Value(weekend_spread) if weekend_dates and len(operators) >= 2 else 0,
+        "evening_spread": solver.Value(evening_spread) if not isinstance(evening_spread, int) else 0,
+        "start_changes": sum(solver.Value(c) for c in start_changes),
+    }
+    return SolveResult(status=solver.StatusName(status), assignments=assignments,
+                       gaps=gaps, soft_report=soft_report)
