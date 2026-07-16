@@ -1,0 +1,45 @@
+from datetime import date, timedelta
+
+from app.rules import DEFAULT_RULES
+from app.solver.engine import AbsenceData, AssignmentData, CoverageData, OperatorData
+from app.solver.validate import validate_assignments
+
+MON = date(2026, 8, 3)
+
+
+def op(id=1, teams=(1,), skills=()):
+    return OperatorData(id, f"Op{id}", 40, 5, False, 0, tuple(skills), tuple(teams))
+
+
+def test_double_booking():
+    assignments = [AssignmentData(1, 1, MON, 9, 13), AssignmentData(1, 1, MON, 14, 18)]
+    out = validate_assignments(assignments, [op()], [], [], DEFAULT_RULES)
+    assert any(v["code"] == "double_booking" for v in out["violations"])
+
+
+def test_absence_conflict():
+    assignments = [AssignmentData(1, 1, MON, 9, 17)]
+    out = validate_assignments(assignments, [op()], [AbsenceData(1, MON, MON)], [], DEFAULT_RULES)
+    assert any(v["code"] == "absence_conflict" for v in out["violations"])
+
+
+def test_rest_violation():
+    tue = MON + timedelta(days=1)
+    assignments = [AssignmentData(1, 1, MON, 15, 23), AssignmentData(1, 1, tue, 7, 11)]
+    out = validate_assignments(assignments, [op()], [], [], DEFAULT_RULES)
+    assert any(v["code"] == "rest_violation" for v in out["violations"])
+
+
+def test_gap_detection_with_skill():
+    coverage = [CoverageData(1, MON, 9, required=1, required_skill=1)]
+    assignments = [AssignmentData(1, 1, MON, 9, 17)]  # op senza english
+    out = validate_assignments(assignments, [op()], [], coverage, DEFAULT_RULES)
+    assert out["gaps"][0]["missing"] == 0
+    assert out["gaps"][0]["missing_skill"] == 1
+
+
+def test_clean_plan_no_findings():
+    coverage = [CoverageData(1, MON, 9, required=1)]
+    assignments = [AssignmentData(1, 1, MON, 9, 17)]
+    out = validate_assignments(assignments, [op()], [], coverage, DEFAULT_RULES)
+    assert out == {"violations": [], "gaps": []}

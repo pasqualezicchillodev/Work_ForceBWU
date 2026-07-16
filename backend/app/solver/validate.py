@@ -1,0 +1,73 @@
+from collections import defaultdict
+from datetime import timedelta
+
+from app.solver.engine import is_absent
+
+
+def validate_assignments(assignments, operators, absences, coverage, rules) -> dict:
+    violations = []
+    ops = {o.id: o for o in operators}
+    by_op_date = defaultdict(list)
+    for a in assignments:
+        by_op_date[(a.operator_id, a.date)].append(a)
+
+    for (oid, d), lst in by_op_date.items():
+        if len(lst) > 1:
+            violations.append({"code": "double_booking", "operator_id": oid,
+                               "date": d.isoformat(), "detail": f"{len(lst)} turni nello stesso giorno"})
+
+    for a in assignments:
+        op = ops[a.operator_id]
+        if a.team_id not in op.team_ids:
+            violations.append({"code": "not_eligible", "operator_id": op.id,
+                               "date": a.date.isoformat(), "detail": f"team {a.team_id} non abilitato"})
+        if is_absent(op.id, a.date, a.start_hour, a.end_hour, absences):
+            violations.append({"code": "absence_conflict", "operator_id": op.id,
+                               "date": a.date.isoformat(), "detail": "turno in periodo di assenza"})
+
+    # limiti settimanali
+    by_op_week = defaultdict(list)
+    for a in assignments:
+        by_op_week[(a.operator_id, a.date.isocalendar()[:2])].append(a)
+    for (oid, week), lst in by_op_week.items():
+        op = ops[oid]
+        days = {a.date for a in lst}
+        if len(days) > op.max_days_per_week:
+            violations.append({"code": "week_days_limit", "operator_id": oid,
+                               "date": min(days).isoformat(),
+                               "detail": f"{len(days)} giorni > max {op.max_days_per_week}"})
+        hours = sum(a.end_hour - a.start_hour for a in lst)
+        cap = op.weekly_hours + (op.max_overtime_hours if op.overtime_allowed else 0)
+        if hours > cap:
+            violations.append({"code": "week_hours_limit", "operator_id": oid,
+                               "date": min(days).isoformat(),
+                               "detail": f"{hours}h > cap {cap}h"})
+
+    # riposo tra turni consecutivi
+    min_rest = rules["min_rest_hours_between_shifts"]
+    by_op = defaultdict(list)
+    for a in assignments:
+        by_op[a.operator_id].append(a)
+    for oid, lst in by_op.items():
+        lst.sort(key=lambda a: (a.date, a.start_hour))
+        for prev, cur in zip(lst, lst[1:]):
+            if cur.date == prev.date + timedelta(days=1):
+                if 24 - prev.end_hour + cur.start_hour < min_rest:
+                    violations.append({"code": "rest_violation", "operator_id": oid,
+                                       "date": cur.date.isoformat(),
+                                       "detail": f"riposo {24 - prev.end_hour + cur.start_hour}h < {min_rest}h"})
+
+    # buchi copertura
+    gaps = []
+    for c in coverage:
+        assigned = [a for a in assignments
+                    if a.team_id == c.team_id and a.date == c.date
+                    and a.start_hour <= c.hour < a.end_hour]
+        skilled = [a for a in assigned if c.skill in ops[a.operator_id].skills]
+        missing = max(0, c.required - len(assigned))
+        missing_skill = max(0, c.required_skill - len(skilled))
+        if missing or missing_skill:
+            gaps.append({"team_id": c.team_id, "date": c.date.isoformat(), "hour": c.hour,
+                         "missing": missing, "missing_skill": missing_skill, "skill": c.skill})
+
+    return {"violations": violations, "gaps": gaps}
