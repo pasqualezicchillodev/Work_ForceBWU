@@ -13,7 +13,7 @@ def validate_assignments(assignments, operators, absences, coverage, rules) -> d
     for a in assignments:
         if a.operator_id not in ops:
             violations.append({"code": "unknown_operator", "operator_id": a.operator_id,
-                               "date": a.date.isoformat(),
+                               "date": a.date.isoformat(), "severity": "error",
                                "detail": "operatore inesistente o non incluso nel piano"})
     assignments = [a for a in assignments if a.operator_id in ops]
 
@@ -24,16 +24,23 @@ def validate_assignments(assignments, operators, absences, coverage, rules) -> d
     for (oid, d), lst in by_op_date.items():
         if len(lst) > 1:
             violations.append({"code": "double_booking", "operator_id": oid,
-                               "date": d.isoformat(), "detail": f"{len(lst)} turni nello stesso giorno"})
+                               "date": d.isoformat(), "severity": "error",
+                               "detail": f"{len(lst)} turni nello stesso giorno"})
 
     for a in assignments:
         op = ops[a.operator_id]
         if a.team_id not in op.team_ids:
             violations.append({"code": "not_eligible", "operator_id": op.id,
-                               "date": a.date.isoformat(), "detail": f"team {a.team_id} non abilitato"})
+                               "date": a.date.isoformat(), "severity": "error",
+                               "detail": f"team {a.team_id} non abilitato"})
         if is_absent(op.id, a.date, a.start_hour, a.end_hour, absences):
             violations.append({"code": "absence_conflict", "operator_id": op.id,
-                               "date": a.date.isoformat(), "detail": "turno in periodo di assenza"})
+                               "date": a.date.isoformat(), "severity": "error",
+                               "detail": "turno in periodo di assenza"})
+        if a.end_hour - a.start_hour != op.daily_hours:
+            violations.append({"code": "duration_mismatch", "operator_id": op.id,
+                               "date": a.date.isoformat(), "severity": "error",
+                               "detail": f"durata {a.end_hour - a.start_hour}h ≠ {op.daily_hours}h prevista"})
 
     # limiti settimanali
     by_op_week = defaultdict(list)
@@ -43,9 +50,14 @@ def validate_assignments(assignments, operators, absences, coverage, rules) -> d
         op = ops[oid]
         days = {a.date for a in lst}
         if len(days) > op.max_days_per_week:
-            violations.append({"code": "week_days_limit", "operator_id": oid,
-                               "date": min(days).isoformat(),
-                               "detail": f"{len(days)} giorni > max {op.max_days_per_week}"})
+            if op.overtime_allowed:
+                violations.append({"code": "overtime_day", "operator_id": oid,
+                                   "date": min(days).isoformat(), "severity": "warning",
+                                   "detail": f"straordinario: {len(days)} giorni (max ordinario {op.max_days_per_week})"})
+            else:
+                violations.append({"code": "week_days_limit", "operator_id": oid,
+                                   "date": min(days).isoformat(), "severity": "error",
+                                   "detail": f"{len(days)} giorni > max {op.max_days_per_week}"})
 
     # riposo tra turni consecutivi
     min_rest = rules["min_rest_hours_between_shifts"]
@@ -58,7 +70,7 @@ def validate_assignments(assignments, operators, absences, coverage, rules) -> d
             if cur.date == prev.date + timedelta(days=1):
                 if 24 - prev.end_hour + cur.start_hour < min_rest:
                     violations.append({"code": "rest_violation", "operator_id": oid,
-                                       "date": cur.date.isoformat(),
+                                       "date": cur.date.isoformat(), "severity": "error",
                                        "detail": f"riposo {24 - prev.end_hour + cur.start_hour}h < {min_rest}h"})
 
     # buchi copertura

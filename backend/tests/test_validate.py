@@ -7,8 +7,8 @@ from app.solver.validate import validate_assignments
 MON = date(2026, 8, 3)
 
 
-def op(id=1, teams=(1,), skills=(), weekly_hours=40):
-    return OperatorData(id, f"Op{id}", weekly_hours, 5, False, 0, tuple(skills), tuple(teams))
+def op(id=1, teams=(1,), skills=(), daily_hours=8, max_days=5, overtime=False):
+    return OperatorData(id, f"Op{id}", daily_hours, max_days, overtime, tuple(skills), tuple(teams))
 
 
 def test_double_booking():
@@ -44,17 +44,33 @@ def test_not_eligible():
     assert any(v["code"] == "not_eligible" for v in out["violations"])
 
 
-def test_week_days_limit():
-    assignments = [AssignmentData(1, 1, MON + timedelta(days=i), 9, 13) for i in range(6)]
-    out = validate_assignments(assignments, [op()], [], [], DEFAULT_RULES)
-    assert any(v["code"] == "week_days_limit" for v in out["violations"])
+def test_duration_mismatch():
+    # op da 8h, assegnazione da 4h -> violazione error
+    a = AssignmentData(1, 1, MON, 9, 13)
+    out = validate_assignments([a], [op(1, daily_hours=8)], [], [], DEFAULT_RULES)
+    v = [x for x in out["violations"] if x["code"] == "duration_mismatch"]
+    assert v and v[0]["severity"] == "error"
 
 
-def test_week_hours_limit():
-    tue = MON + timedelta(days=1)
-    assignments = [AssignmentData(1, 1, MON, 9, 17), AssignmentData(1, 1, tue, 9, 17)]
-    out = validate_assignments(assignments, [op(weekly_hours=8)], [], [], DEFAULT_RULES)
-    assert any(v["code"] == "week_hours_limit" for v in out["violations"])
+def test_overtime_day_is_warning_when_allowed():
+    # 6 giorni, max 5, overtime consentito -> avviso, non errore
+    days = [MON + timedelta(days=i) for i in range(6)]
+    assigns = [AssignmentData(1, 1, d, 9, 17) for d in days]
+    out = validate_assignments(assigns, [op(1, daily_hours=8, max_days=5, overtime=True)],
+                               [], [], DEFAULT_RULES)
+    codes = {x["code"]: x for x in out["violations"]}
+    assert "overtime_day" in codes
+    assert codes["overtime_day"]["severity"] == "warning"
+    assert "week_days_limit" not in codes
+
+
+def test_days_limit_is_error_when_overtime_not_allowed():
+    days = [MON + timedelta(days=i) for i in range(6)]
+    assigns = [AssignmentData(1, 1, d, 9, 17) for d in days]
+    out = validate_assignments(assigns, [op(1, daily_hours=8, max_days=5, overtime=False)],
+                               [], [], DEFAULT_RULES)
+    codes = {x["code"]: x for x in out["violations"]}
+    assert codes["week_days_limit"]["severity"] == "error"
 
 
 def test_unknown_operator():
