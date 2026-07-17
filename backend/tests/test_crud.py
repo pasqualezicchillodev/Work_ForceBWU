@@ -24,6 +24,16 @@ def test_absence_requires_existing_operator(client):
     assert res.status_code == 404
 
 
+def test_absence_end_before_start_rejected(client):
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Anna", "weekly_hours": 40, "team_ids": [team_id]}).json()["id"]
+    res = client.post("/api/absences", json={
+        "operator_id": op_id, "type": "vacation",
+        "start_date": "2026-08-07", "end_date": "2026-08-03"})
+    assert res.status_code == 422
+
+
 def test_absence_crud(client):
     team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
     op_id = client.post("/api/operators", json={

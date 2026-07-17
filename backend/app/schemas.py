@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class TeamIn(BaseModel):
@@ -15,10 +15,10 @@ class TeamOut(TeamIn):
 
 class OperatorIn(BaseModel):
     name: str
-    weekly_hours: int
-    max_days_per_week: int = 5
+    weekly_hours: int = Field(ge=0)
+    max_days_per_week: int = Field(default=5, ge=0, le=7)
     overtime_allowed: bool = False
-    max_overtime_hours: int = 0
+    max_overtime_hours: int = Field(default=0, ge=0)
     skills: list[str] = []
     team_ids: list[int] = []
 
@@ -36,6 +36,12 @@ class AbsenceIn(BaseModel):
     start_hour: int | None = None
     end_hour: int | None = None
 
+    @model_validator(mode="after")
+    def _check_dates(self):
+        if self.end_date < self.start_date:
+            raise ValueError("end_date deve essere >= start_date")
+        return self
+
 
 class AbsenceOut(AbsenceIn):
     model_config = ConfigDict(from_attributes=True)
@@ -45,9 +51,9 @@ class AbsenceOut(AbsenceIn):
 class CoverageIn(BaseModel):
     team_id: int
     date: date
-    hour: int
-    required: int
-    required_skill: int = 0
+    hour: int = Field(ge=0, le=23)
+    required: int = Field(ge=0)
+    required_skill: int = Field(default=0, ge=0)
     skill: str = "english"
 
 
@@ -77,8 +83,14 @@ class AssignmentIn(BaseModel):
     operator_id: int
     team_id: int
     date: date
-    start_hour: int
-    end_hour: int
+    start_hour: int = Field(ge=0, le=23)
+    end_hour: int = Field(ge=1, le=24)
+
+    @model_validator(mode="after")
+    def _check_hours(self):
+        if self.end_hour <= self.start_hour:
+            raise ValueError("end_hour deve essere > start_hour")
+        return self
 
 
 class AssignmentOut(AssignmentIn):

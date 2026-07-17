@@ -33,6 +33,20 @@ def test_csv_import(client):
     assert {r["hour"]: r["required"] for r in rows} == {9: 3, 10: 4}
 
 
+def test_csv_import_out_of_range_hour(client):
+    make_team(client)
+    csv_data = (
+        "team,data,fascia,richiesti,richiesti_bilingue\n"
+        "Support,2026-08-03,09:00,3,1\n"
+        "Support,2026-08-03,25,4,2\n"
+    )
+    res = client.post("/api/coverage/import",
+                      files={"file": ("forecast.csv", io.BytesIO(csv_data.encode()), "text/csv")})
+    assert res.status_code == 200
+    assert res.json()["imported"] == 1
+    assert len(res.json()["errors"]) == 1
+
+
 def test_csv_import_malformed_row(client):
     team_id = make_team(client)
     csv_data = (
