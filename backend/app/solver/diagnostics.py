@@ -3,6 +3,19 @@ from collections import defaultdict
 from app.solver.engine import is_absent
 
 
+def _homogeneity_detail(assignments, operators):
+    names = {o.id: o.name for o in operators}
+    by_ow = defaultdict(set)
+    for a in assignments:
+        by_ow[(a.operator_id, a.date.isocalendar()[:2])].add(a.start_hour)
+    out = []
+    for (oid, _wk), starts in by_ow.items():
+        if len(starts) > 1:
+            out.append({"operator_id": oid, "name": names.get(oid, str(oid)),
+                        "distinct_starts": len(starts)})
+    return out
+
+
 def diagnose_gaps(gaps, assignments, operators, absences, rules) -> list[dict]:
     by_op_date = defaultdict(list)
     for a in assignments:
@@ -48,10 +61,6 @@ def _reason(op, gap, by_op_date, absences, rules) -> str:
     ]
     if len({a.date for a in week_assignments}) >= op.max_days_per_week:
         return "week_days_limit"
-    hours = sum(a.end_hour - a.start_hour for a in week_assignments)
-    cap = op.weekly_hours + (op.max_overtime_hours if op.overtime_allowed else 0)
-    if hours + min(rules["shift_durations"]) > cap:
-        return "week_hours_limit"
     return "available_tradeoff"
 
 
@@ -78,7 +87,8 @@ def soft_alerts(assignments, operators, soft_report, rules) -> list[dict]:
     if soft_report.get("evening_spread", 0) > 0:
         alerts.append({"type": "SOFT_VIOLATION", "kind": "evening_fairness",
                        "spread": soft_report["evening_spread"], "counts": detail(evening_counts)})
-    if soft_report.get("start_changes", 0) > 0:
-        alerts.append({"type": "SOFT_VIOLATION", "kind": "stability",
-                       "changes": soft_report["start_changes"]})
+    if soft_report.get("week_homogeneity_excess", 0) > 0:
+        alerts.append({"type": "SOFT_VIOLATION", "kind": "week_homogeneity",
+                       "excess": soft_report["week_homogeneity_excess"],
+                       "counts": _homogeneity_detail(assignments, operators)})
     return alerts

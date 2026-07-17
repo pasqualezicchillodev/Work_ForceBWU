@@ -7,8 +7,8 @@ from app.solver.engine import AbsenceData, AssignmentData, Gap, OperatorData
 MON = date(2026, 8, 3)
 
 
-def op(id, name, teams=(1,), skills=(), weekly_hours=40):
-    return OperatorData(id, name, weekly_hours, 5, False, 0, tuple(skills), tuple(teams))
+def op(id, name, teams=(1,), skills=(), daily_hours=8):
+    return OperatorData(id, name, daily_hours, 5, False, tuple(skills), tuple(teams))
 
 
 def test_absent_reason():
@@ -58,13 +58,6 @@ def test_already_assigned_today_reason():
     assert out[0]["reasons"][0]["reason"] == "already_assigned_today"
 
 
-def test_week_hours_limit_reason():
-    gap = Gap(1, date(2026, 8, 5), 9, 1, 0, "english")
-    assignments = [AssignmentData(1, 1, MON, 9, 17)]
-    out = diagnose_gaps([gap], assignments, [op(1, "Anna", weekly_hours=8)], [], DEFAULT_RULES)
-    assert out[0]["reasons"][0]["reason"] == "week_hours_limit"
-
-
 def test_available_tradeoff_reason():
     gap = Gap(1, MON, 9, 1, 0, "english")
     out = diagnose_gaps([gap], [], [op(2, "Luca")], [], DEFAULT_RULES)
@@ -76,7 +69,17 @@ def test_soft_alerts_weekend():
     assignments = [AssignmentData(1, 1, date(2026, 8, 8), 9, 17),
                    AssignmentData(1, 1, date(2026, 8, 9), 9, 17)]
     ops = [op(1, "Anna"), op(2, "Luca")]
-    report = {"weekend_spread": 2, "evening_spread": 0, "start_changes": 0}
+    report = {"weekend_spread": 2, "evening_spread": 0, "week_homogeneity_excess": 0}
     out = soft_alerts(assignments, ops, report, DEFAULT_RULES)
     assert out[0]["type"] == "SOFT_VIOLATION" and out[0]["kind"] == "weekend_fairness"
     assert out[0]["counts"][0] == {"operator_id": 1, "name": "Anna", "count": 2}
+
+
+def test_soft_alert_week_homogeneity():
+    from app.solver.diagnostics import soft_alerts
+    assignments = [AssignmentData(1, 1, date(2026, 8, 3), 9, 17),
+                   AssignmentData(1, 1, date(2026, 8, 5), 14, 22)]
+    report = {"weekend_spread": 0, "evening_spread": 0, "week_homogeneity_excess": 1}
+    out = soft_alerts(assignments, [op(1, "Anna")], report, DEFAULT_RULES)
+    kinds = [a["kind"] for a in out]
+    assert "week_homogeneity" in kinds
