@@ -23,9 +23,8 @@ def get_plan_or_404(db: Session, plan_id: int) -> Plan:
 def load_solver_inputs(db: Session, plan: Plan):
     teams = db.query(Team).filter(Team.id.in_(plan.team_ids)).all()
     operators = [
-        OperatorData(o.id, o.name, o.weekly_hours, o.max_days_per_week,
-                     o.overtime_allowed, o.max_overtime_hours,
-                     tuple(o.skills), tuple(o.team_ids))
+        OperatorData(o.id, o.name, o.daily_hours, o.max_days_per_week,
+                     o.overtime_allowed, tuple(o.skills), tuple(o.team_ids))
         for o in db.query(Operator).all()
         if set(o.team_ids) & set(plan.team_ids)
     ]
@@ -86,8 +85,8 @@ def delete_plan(plan_id: int, db: Session = Depends(get_db)):
 def run_plan(plan_id: int, db: Session = Depends(get_db)):
     plan = get_plan_or_404(db, plan_id)
     teams, operators, absences, coverage = load_solver_inputs(db, plan)
-    catalog = generate_catalog(teams, plan.start_date, plan.end_date,
-                               plan.rules["shift_durations"])
+    durations = sorted({o.daily_hours for o in operators}) or plan.rules["shift_durations"]
+    catalog = generate_catalog(teams, plan.start_date, plan.end_date, durations)
     result = solve_plan(operators, absences, coverage, catalog, plan.rules)
     db.query(Assignment).filter_by(plan_id=plan.id).delete()
     for a in result.assignments:

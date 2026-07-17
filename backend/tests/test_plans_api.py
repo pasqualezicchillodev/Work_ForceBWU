@@ -2,7 +2,7 @@ def seed(client):
     team_id = client.post("/api/teams", json={
         "name": "Support", "service_hours": {"mon": [9, 17]}}).json()["id"]
     op_id = client.post("/api/operators", json={
-        "name": "Anna", "weekly_hours": 40, "skills": ["english"],
+        "name": "Anna", "daily_hours": 8, "skills": ["english"],
         "team_ids": [team_id]}).json()["id"]
     client.post("/api/coverage", json={
         "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 1})

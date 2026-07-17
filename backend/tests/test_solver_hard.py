@@ -7,9 +7,9 @@ from app.solver.engine import AbsenceData, CoverageData, OperatorData, solve_pla
 MON = date(2026, 8, 3)  # lunedì
 
 
-def op(id=1, name="Anna", weekly_hours=40, max_days=5, skills=(), teams=(1,),
-       overtime=False, extra=0):
-    return OperatorData(id, name, weekly_hours, max_days, overtime, extra,
+def op(id=1, name="Anna", daily_hours=8, max_days=5, skills=(), teams=(1,),
+       overtime=False):
+    return OperatorData(id, name, daily_hours, max_days, overtime,
                         tuple(skills), tuple(teams))
 
 
@@ -48,27 +48,36 @@ def test_min_rest_days_binds_on_full_week():
     days = [MON + timedelta(days=i) for i in range(7)]
     catalog = [slot(d) for d in days]
     coverage = [cov(d) for d in days]
-    r = solve_plan([op(weekly_hours=80, max_days=7)], [], coverage, catalog, DEFAULT_RULES)
+    r = solve_plan([op(max_days=7)], [], coverage, catalog, DEFAULT_RULES)
     assert len(r.assignments) == 5   # 7 - min_rest_days(2)
     assert len(r.gaps) == 2
 
 
-def test_weekly_hours_cap():
-    days = [MON, MON + timedelta(days=1)]
-    catalog = [slot(d) for d in days]           # 8h ciascuno
-    coverage = [cov(d) for d in days]
-    r = solve_plan([op(weekly_hours=8)], [], coverage, catalog, DEFAULT_RULES)
+def test_fixed_daily_duration_per_operator():
+    # op da 4h non prende un turno da 8h anche se disponibile a catalogo
+    catalog = [ShiftSlot(1, MON, 9, 13), ShiftSlot(1, MON, 9, 17)]  # 4h e 8h
+    r = solve_plan([op(daily_hours=4)], [], [cov(MON, hour=9)], catalog, DEFAULT_RULES)
     assert len(r.assignments) == 1
-    assert len(r.gaps) == 1
+    a = r.assignments[0]
+    assert a.end_hour - a.start_hour == 4
 
 
-def test_overtime_extends_cap():
-    days = [MON, MON + timedelta(days=1)]
-    catalog = [slot(d) for d in days]
-    coverage = [cov(d) for d in days]
-    r = solve_plan([op(weekly_hours=8, overtime=True, extra=8)], [], coverage, catalog, DEFAULT_RULES)
+def test_two_operators_each_own_duration():
+    catalog = [ShiftSlot(1, MON, 9, 13), ShiftSlot(1, MON, 9, 17)]
+    ops = [op(1, daily_hours=4), op(2, name="Bo", daily_hours=8)]
+    r = solve_plan(ops, [], [cov(MON, hour=9, required=2)], catalog, DEFAULT_RULES)
+    durations = sorted(a.end_hour - a.start_hour for a in r.assignments)
+    assert durations == [4, 8]
+
+
+def test_derived_weekly_cap_from_days():
+    # daily 8, max 2 giorni: copertura su 3 giorni -> 2 assegnati, 1 buco
+    days = [MON + timedelta(days=i) for i in range(3)]
+    catalog = [ShiftSlot(1, d, 9, 17) for d in days]
+    coverage = [cov(d, hour=9) for d in days]
+    r = solve_plan([op(daily_hours=8, max_days=2)], [], coverage, catalog, DEFAULT_RULES)
     assert len(r.assignments) == 2
-    assert r.gaps == []
+    assert len(r.gaps) == 1
 
 
 def test_min_rest_between_shifts():

@@ -9,10 +9,9 @@ from ortools.sat.python import cp_model
 class OperatorData:
     id: int
     name: str
-    weekly_hours: int
+    daily_hours: int
     max_days_per_week: int
     overtime_allowed: bool
-    max_overtime_hours: int
     skills: tuple
     team_ids: tuple
 
@@ -87,6 +86,8 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
         for i, s in enumerate(catalog):
             if s.team_id not in op.team_ids:
                 continue
+            if (s.end_hour - s.start_hour) != op.daily_hours:
+                continue
             if is_absent(op.id, s.date, s.start_hour, s.end_hour, absences):
                 continue
             x[(op.id, i)] = model.NewBoolVar(f"x_{op.id}_{i}")
@@ -113,19 +114,11 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
         weeks[d.isocalendar()[:2]].append(d)
 
     for op in operators:
-        cap_hours = op.weekly_hours + (op.max_overtime_hours if op.overtime_allowed else 0)
         for wdates in weeks.values():
             days_worked = sum(worked[(op.id, d)] for d in wdates)
             model.Add(days_worked <= op.max_days_per_week)                 # H3
             if len(wdates) == 7:                                            # H4: solo settimane piene
                 model.Add(days_worked <= 7 - rules["min_rest_days_per_week"])
-            hour_terms = []
-            for d in wdates:
-                for i, v in op_slot_vars(op.id, d):
-                    s = catalog[i]
-                    hour_terms.append((s.end_hour - s.start_hour) * v)
-            if hour_terms:
-                model.Add(sum(hour_terms) <= cap_hours)                     # H5
 
     # H6: riposo minimo tra turni di giorni consecutivi
     min_rest = rules["min_rest_hours_between_shifts"]

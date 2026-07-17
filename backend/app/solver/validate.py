@@ -46,12 +46,6 @@ def validate_assignments(assignments, operators, absences, coverage, rules) -> d
             violations.append({"code": "week_days_limit", "operator_id": oid,
                                "date": min(days).isoformat(),
                                "detail": f"{len(days)} giorni > max {op.max_days_per_week}"})
-        hours = sum(a.end_hour - a.start_hour for a in lst)
-        cap = op.weekly_hours + (op.max_overtime_hours if op.overtime_allowed else 0)
-        if hours > cap:
-            violations.append({"code": "week_hours_limit", "operator_id": oid,
-                               "date": min(days).isoformat(),
-                               "detail": f"{hours}h > cap {cap}h"})
 
     # riposo tra turni consecutivi
     min_rest = rules["min_rest_hours_between_shifts"]
