@@ -77,3 +77,12 @@ class Setting(Base):
     __tablename__ = "settings"
     key: Mapped[str] = mapped_column(primary_key=True)
     value: Mapped[dict] = mapped_column(JSON)
+
+
+class PendingAction(Base):
+    __tablename__ = "pending_actions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tool_name: Mapped[str]
+    payload: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(default="pending")  # pending | confirmed | rejected
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
