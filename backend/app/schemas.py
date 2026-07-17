@@ -1,6 +1,7 @@
 from datetime import date, datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 
 class TeamIn(BaseModel):
@@ -15,10 +16,9 @@ class TeamOut(TeamIn):
 
 class OperatorIn(BaseModel):
     name: str
-    weekly_hours: int = Field(ge=0)
-    max_days_per_week: int = Field(default=5, ge=0, le=7)
+    daily_hours: Literal[4, 6, 8] = 8
+    max_days_per_week: int = Field(default=5, ge=1, le=7)
     overtime_allowed: bool = False
-    max_overtime_hours: int = Field(default=0, ge=0)
     skills: list[str] = []
     team_ids: list[int] = []
 
@@ -26,6 +26,11 @@ class OperatorIn(BaseModel):
 class OperatorOut(OperatorIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
+
+    @computed_field
+    @property
+    def weekly_hours(self) -> int:
+        return self.daily_hours * self.max_days_per_week
 
 
 class AbsenceIn(BaseModel):

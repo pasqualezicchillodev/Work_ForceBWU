@@ -12,9 +12,19 @@ def test_team_crud(client):
 def test_operator_crud(client):
     team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
     res = client.post("/api/operators", json={
-        "name": "Anna", "weekly_hours": 40, "skills": ["english"], "team_ids": [team_id]})
+        "name": "Anna", "daily_hours": 6, "skills": ["english"], "team_ids": [team_id]})
     assert res.status_code == 200
-    assert res.json()["max_days_per_week"] == 5
+    body = res.json()
+    assert body["max_days_per_week"] == 5
+    assert body["daily_hours"] == 6
+    assert body["weekly_hours"] == 30  # derivato 6*5
+
+
+def test_operator_rejects_bad_daily_hours(client):
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    res = client.post("/api/operators", json={
+        "name": "X", "daily_hours": 5, "team_ids": [team_id]})
+    assert res.status_code == 422
 
 
 def test_absence_requires_existing_operator(client):

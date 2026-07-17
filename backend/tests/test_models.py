@@ -19,11 +19,12 @@ def test_team_operator_roundtrip():
     team = Team(name="Support", service_hours={"mon": [7, 21], "sat": [9, 14]})
     db.add(team)
     db.commit()
-    op = Operator(name="Anna", weekly_hours=40, skills=["english"], team_ids=[team.id])
+    op = Operator(name="Anna", daily_hours=8, skills=["english"], team_ids=[team.id])
     db.add(op)
     db.commit()
     db.refresh(op)
     assert op.max_days_per_week == 5
+    assert op.daily_hours == 8
     assert op.skills == ["english"]
     assert db.query(Team).one().service_hours["mon"] == [7, 21]
 

@@ -17,10 +17,9 @@ class Operator(Base):
     __tablename__ = "operators"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
-    weekly_hours: Mapped[int]
+    daily_hours: Mapped[int] = mapped_column(default=8)
     max_days_per_week: Mapped[int] = mapped_column(default=5)
     overtime_allowed: Mapped[bool] = mapped_column(default=False)
-    max_overtime_hours: Mapped[int] = mapped_column(default=0)
     skills: Mapped[list] = mapped_column(JSON, default=list)
     team_ids: Mapped[list] = mapped_column(JSON, default=list)
 
