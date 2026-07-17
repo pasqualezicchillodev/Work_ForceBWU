@@ -9,6 +9,7 @@ export default function ChatPanel() {
   const [pending, setPending] = useState<PendingAction[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [resolving, setResolving] = useState<number | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -28,20 +29,29 @@ export default function ChatPanel() {
     try {
       const res = await api<{ reply: string; pending_actions: PendingAction[] }>(
         "/assistant/chat", { method: "POST", body: JSON.stringify({ messages: next }) });
-      setMessages([...next, { role: "assistant", content: res.reply }]);
+      setMessages((m) => [...m, { role: "assistant", content: res.reply }]);
       setPending((p) => [...p, ...res.pending_actions]);
     } catch (e) {
-      setMessages([...next, { role: "assistant", content: `Errore: ${(e as Error).message}` }]);
+      setMessages((m) => [...m, { role: "assistant", content: `Errore: ${(e as Error).message}` }]);
     } finally {
       setBusy(false);
     }
   };
 
   const resolve = async (action: PendingAction, ok: boolean) => {
-    await api(`/assistant/actions/${action.id}/${ok ? "confirm" : "reject"}`, { method: "POST" });
-    setPending((p) => p.filter((a) => a.id !== action.id));
-    setMessages((m) => [...m, { role: "assistant",
-      content: ok ? `✅ Eseguito: ${action.tool_name}` : `❌ Annullato: ${action.tool_name}` }]);
+    if (resolving !== null) return;
+    setResolving(action.id);
+    try {
+      await api(`/assistant/actions/${action.id}/${ok ? "confirm" : "reject"}`, { method: "POST" });
+      setPending((p) => p.filter((a) => a.id !== action.id));
+      setMessages((m) => [...m, { role: "assistant",
+        content: ok ? `✅ Eseguito: ${action.tool_name}` : `❌ Annullato: ${action.tool_name}` }]);
+    } catch (e) {
+      setMessages((m) => [...m, { role: "assistant",
+        content: `⚠️ Errore su ${action.tool_name}: ${(e as Error).message}` }]);
+    } finally {
+      setResolving(null);
+    }
   };
 
   return (
@@ -64,9 +74,9 @@ export default function ChatPanel() {
             <div className="font-medium">Conferma azione: {a.tool_name}</div>
             <pre className="overflow-x-auto">{JSON.stringify(a.payload, null, 1)}</pre>
             <div className="space-x-2">
-              <button className="rounded bg-green-600 text-white px-2 py-0.5"
+              <button className="rounded bg-green-600 text-white px-2 py-0.5" disabled={resolving !== null}
                 onClick={() => resolve(a, true)}>Conferma</button>
-              <button className="rounded bg-red-600 text-white px-2 py-0.5"
+              <button className="rounded bg-red-600 text-white px-2 py-0.5" disabled={resolving !== null}
                 onClick={() => resolve(a, false)}>Rifiuta</button>
             </div>
           </div>
