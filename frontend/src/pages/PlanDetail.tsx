@@ -72,7 +72,11 @@ export default function PlanDetailPage() {
         <ScheduleGrid detail={detail} teams={teams} operators={operators} onChanged={load} />
       )}
       {tab === "heatmap" && <CoverageHeatmap detail={detail} coverage={coverage} teams={teams} />}
-      {tab === "alerts" && <AlertsPanel alerts={plan.alerts} operators={operators} />}
+      {tab === "alerts" && (
+        <AlertsPanel alerts={plan.alerts} operators={operators}
+          onExplain={(a) => window.dispatchEvent(new CustomEvent("chat-prefill", {
+            detail: `Spiega il buco di copertura del ${a.date} alle ${a.hour}:00 nel piano ${plan.id} e proponi una soluzione.` }))} />
+      )}
     </div>
   );
 }

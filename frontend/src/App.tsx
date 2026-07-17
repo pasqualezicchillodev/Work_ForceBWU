@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
+import ChatPanel from "./components/ChatPanel";
 
 const links = [
   ["/", "Dashboard"],
@@ -25,7 +26,7 @@ export default function App() {
       <main className="flex-1 overflow-auto p-6">
         <Outlet />
       </main>
-      <aside id="chat-slot" className="w-80 shrink-0 border-l" />
+      <aside className="w-80 shrink-0 border-l"><ChatPanel /></aside>
     </div>
   );
 }
