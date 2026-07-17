@@ -68,6 +68,22 @@ def test_provider_http_error_returns_502(client, monkeypatch):
     assert "HTTP 401" in res.json()["detail"]
 
 
+def test_set_coverage_nonexistent_team(client, monkeypatch):
+    configure(client)
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [{"id": "t1", "name": "set_coverage", "input": {
+            "team_id": 999, "date": "2026-08-03", "hour": 9, "required": 2}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "imposta copertura"}]}).json()
+    action_id = res["pending_actions"][0]["id"]
+    confirmed = client.post(f"/api/assistant/actions/{action_id}/confirm")
+    assert confirmed.status_code == 200
+    assert "error" in confirmed.json()["result"]
+    assert client.get("/api/coverage").json() == []
+
+
 def test_reject_action(client, monkeypatch):
     configure(client)
     team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]

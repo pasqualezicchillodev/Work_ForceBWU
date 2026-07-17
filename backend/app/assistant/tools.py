@@ -1,6 +1,6 @@
 from datetime import date as Date
 
-from app.models import Absence, CoverageRequirement, Operator, Plan, Team
+from app.models import Absence, Operator, Plan, Team
 from app.schemas import (AbsenceOut, CoverageIn, OperatorIn, OperatorOut, PlanOut, TeamOut)
 
 
@@ -39,7 +39,8 @@ TOOLS = [
      "parameters": _obj({
          "team_id": {"type": "integer"}, "date": {"type": "string"},
          "hour": {"type": "integer"}, "required": {"type": "integer"},
-         "required_skill": {"type": "integer"}},
+         "required_skill": {"type": "integer"},
+         "skill": {"type": "string", "description": "skill richiesta (default english)"}},
          ["team_id", "date", "hour", "required"]), "write": True},
     {"name": "run_plan", "description": "Genera (o rigenera) i turni di un piano.",
      "parameters": _obj({"plan_id": {"type": "integer"}}, ["plan_id"]), "write": True},
@@ -83,6 +84,8 @@ def execute_write(name: str, args: dict, db) -> dict:
         db.commit()
         return {"created": "absence"}
     if name == "set_coverage":
+        if not db.get(Team, args["team_id"]):
+            return {"error": "team inesistente"}
         from app.routers.coverage import upsert
         upsert(db, CoverageIn(**args))
         db.commit()
