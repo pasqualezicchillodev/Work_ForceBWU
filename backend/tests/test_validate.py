@@ -57,6 +57,17 @@ def test_week_hours_limit():
     assert any(v["code"] == "week_hours_limit" for v in out["violations"])
 
 
+def test_unknown_operator():
+    # assegnazione che referenzia un operatore non nel piano: violazione, nessuna eccezione
+    coverage = [CoverageData(1, MON, 9, required=1)]
+    assignments = [AssignmentData(999, 1, MON, 9, 17)]
+    out = validate_assignments(assignments, [op()], [], coverage, DEFAULT_RULES)
+    assert any(v["code"] == "unknown_operator" and v["operator_id"] == 999
+               for v in out["violations"])
+    # l'assegnazione invalida non copre il buco
+    assert out["gaps"][0]["missing"] == 1
+
+
 def test_clean_plan_no_findings():
     coverage = [CoverageData(1, MON, 9, required=1)]
     assignments = [AssignmentData(1, 1, MON, 9, 17)]

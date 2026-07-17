@@ -7,6 +7,16 @@ from app.solver.engine import is_absent
 def validate_assignments(assignments, operators, absences, coverage, rules) -> dict:
     violations = []
     ops = {o.id: o for o in operators}
+
+    # assegnazioni verso operatori inesistenti (cancellati o non inclusi nel piano):
+    # segnalale ed escludile da ogni controllo e dal conteggio copertura.
+    for a in assignments:
+        if a.operator_id not in ops:
+            violations.append({"code": "unknown_operator", "operator_id": a.operator_id,
+                               "date": a.date.isoformat(),
+                               "detail": "operatore inesistente o non incluso nel piano"})
+    assignments = [a for a in assignments if a.operator_id in ops]
+
     by_op_date = defaultdict(list)
     for a in assignments:
         by_op_date[(a.operator_id, a.date)].append(a)

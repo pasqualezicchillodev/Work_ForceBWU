@@ -56,6 +56,17 @@ def test_manual_edit_validation(client):
     assert any(v["code"] == "double_booking" for v in res["violations"])
 
 
+def test_manual_edit_unknown_operator(client):
+    team_id, _ = seed(client)
+    plan = make_plan(client, team_id)
+    bad = [
+        {"operator_id": 999, "team_id": team_id, "date": "2026-08-03", "start_hour": 9, "end_hour": 17},
+    ]
+    res = client.put(f"/api/plans/{plan['id']}/assignments", json=bad)
+    assert res.status_code == 200
+    assert any(v["code"] == "unknown_operator" for v in res.json()["violations"])
+
+
 def test_delete_plan(client):
     team_id, _ = seed(client)
     plan = make_plan(client, team_id)
