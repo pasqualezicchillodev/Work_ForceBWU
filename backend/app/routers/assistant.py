@@ -1,7 +1,8 @@
 import json
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from app.assistant import providers
@@ -33,7 +34,13 @@ async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
     pending = []
     reply = ""
     for _ in range(MAX_STEPS):
-        resp = await providers.chat(settings, history, TOOLS)
+        try:
+            resp = await providers.chat(settings, history, TOOLS)
+        except httpx.HTTPStatusError as e:
+            raise HTTPException(502, f"Errore dal provider AI (HTTP {e.response.status_code}): "
+                                     "verifica API key e modello nelle Impostazioni")
+        except httpx.HTTPError:
+            raise HTTPException(502, "Errore di rete verso il provider AI")
         if not resp["tool_calls"]:
             reply = resp["text"] or ""
             break
@@ -69,7 +76,10 @@ def _get_pending(db: Session, action_id: int) -> PendingAction:
 @router.post("/actions/{action_id}/confirm")
 def confirm_action(action_id: int, db: Session = Depends(get_db)):
     action = _get_pending(db, action_id)
-    result = execute_write(action.tool_name, action.payload, db)
+    try:
+        result = execute_write(action.tool_name, action.payload, db)
+    except ValidationError as e:
+        raise HTTPException(400, f"Payload azione non valido: {e}")
     action.status = "confirmed"
     db.commit()
     return {"result": result}

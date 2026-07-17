@@ -1,3 +1,6 @@
+import httpx
+
+
 def configure(client):
     client.put("/api/settings/assistant", json={
         "provider": "anthropic", "api_key": "test-key", "base_url": "", "model": ""})
@@ -45,6 +48,24 @@ def test_write_tool_needs_confirmation(client, monkeypatch):
     assert client.post(f"/api/assistant/actions/{action_id}/confirm").status_code == 200
     ops = client.get("/api/operators").json()
     assert ops[0]["name"] == "Maria" and ops[0]["skills"] == ["english"]
+
+
+def test_provider_http_error_returns_502(client, monkeypatch):
+    configure(client)
+
+    async def boom(settings, messages, tools):
+        raise httpx.HTTPStatusError(
+            "unauthorized",
+            request=httpx.Request("POST", "http://x"),
+            response=httpx.Response(401, request=httpx.Request("POST", "http://x")),
+        )
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", boom)
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "ciao"}]})
+    assert res.status_code == 502
+    assert "provider AI" in res.json()["detail"]
+    assert "HTTP 401" in res.json()["detail"]
 
 
 def test_reject_action(client, monkeypatch):
