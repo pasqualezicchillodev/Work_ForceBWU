@@ -6,6 +6,7 @@ DEFAULT_RULES = {
     "weight_shortfall": 1000,
     "weight_fairness": 5,
     "weight_stability": 2,
+    "weight_week_homogeneity": 3,
     "evening_start_hour": 20,
     "solver_timeout_seconds": 30,
 }

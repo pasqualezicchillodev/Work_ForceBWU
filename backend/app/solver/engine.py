@@ -187,40 +187,37 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
                 ev_counts.append(cnt)
             evening_spread = spread_of(ev_counts)
 
-    # --- soft: stabilità orario di inizio tra giorni consecutivi lavorati ---
-    start_changes = []
-    start_var = {}
+    # --- soft: omogeneità settimanale dell'orario di inizio ---
+    # per (operatore, settimana ISO) penalizza gli orari di inizio distinti oltre il primo
+    wh_terms = []
     for op in operators:
-        for d in dates:
-            sv = model.NewIntVar(-1, 23, f"start_{op.id}_{d}")
-            expr = sum(catalog[i].start_hour * v for i, v in op_slot_vars(op.id, d))
-            model.Add(sv == expr - (1 - worked[(op.id, d)]))
-            start_var[(op.id, d)] = sv
-    for op in operators:
-        for d in dates:
-            nxt = d + timedelta(days=1)
-            if (op.id, nxt) not in start_var:
+        for wkey, wdates in weeks.items():
+            by_start = defaultdict(list)
+            for d in wdates:
+                for i, v in op_slot_vars(op.id, d):
+                    by_start[catalog[i].start_hour].append(v)
+            if len(by_start) <= 1:
                 continue
-            both = model.NewBoolVar(f"both_{op.id}_{d}")
-            model.AddBoolAnd([worked[(op.id, d)], worked[(op.id, nxt)]]).OnlyEnforceIf(both)
-            model.AddBoolOr([worked[(op.id, d)].Not(), worked[(op.id, nxt)].Not()]).OnlyEnforceIf(both.Not())
-            same = model.NewBoolVar(f"same_{op.id}_{d}")
-            model.Add(start_var[(op.id, d)] == start_var[(op.id, nxt)]).OnlyEnforceIf(same)
-            model.Add(start_var[(op.id, d)] != start_var[(op.id, nxt)]).OnlyEnforceIf(same.Not())
-            chg = model.NewBoolVar(f"chg_{op.id}_{d}")
-            model.Add(chg >= both - same)
-            start_changes.append(chg)
+            used_vars = []
+            for sh, vs in by_start.items():
+                u = model.NewBoolVar(f"wh_used_{op.id}_{wkey}_{sh}")
+                for v in vs:
+                    model.Add(u >= v)
+                used_vars.append(u)
+            excess = model.NewIntVar(0, len(used_vars) - 1, f"wh_excess_{op.id}_{wkey}")
+            model.Add(excess >= sum(used_vars) - 1)
+            wh_terms.append(excess)
+    week_homogeneity_excess = sum(wh_terms)  # int 0 se nessun termine
 
     # Un turno superfluo può guadagnare al massimo weight_fairness per spread
-    # (weekend+serale = 2×weight_fairness) più fino a 2 cambi-inizio rimossi
-    # (2×weight_stability) = 14 con i default: la penalità deve superarlo perché
-    # aggiungere un turno non necessario non sia mai co-ottimo. Un turno che copre
-    # davvero un buco risparmia comunque weight_shortfall (1000) ≫ extra_penalty.
-    extra_penalty = rules["weight_fairness"] * 2 + rules["weight_stability"] * 2 + 1
+    # (weekend+serale = 2×weight_fairness); l'omogeneità è monotòna non-decrescente
+    # in un turno in più, quindi non contribuisce al guadagno. La penalità per
+    # turno deve superare 2×weight_fairness perché nessun turno inutile sia co-ottimo.
+    extra_penalty = rules["weight_fairness"] * 2 + 1
     model.Minimize(
         rules["weight_shortfall"] * total_slack
         + rules["weight_fairness"] * (weekend_spread + evening_spread)
-        + rules["weight_stability"] * sum(start_changes)
+        + rules["weight_week_homogeneity"] * week_homogeneity_excess
         + extra_penalty * sum(x.values())
     )
 
@@ -248,7 +245,8 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
     soft_report = {
         "weekend_spread": solver.Value(weekend_spread) if weekend_dates and len(operators) >= 2 else 0,
         "evening_spread": solver.Value(evening_spread) if not isinstance(evening_spread, int) else 0,
-        "start_changes": sum(solver.Value(c) for c in start_changes),
+        "week_homogeneity_excess": (solver.Value(week_homogeneity_excess)
+                                    if wh_terms else 0),
     }
     return SolveResult(status=solver.StatusName(status), assignments=assignments,
                        gaps=gaps, soft_report=soft_report)

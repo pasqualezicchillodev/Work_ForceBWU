@@ -10,7 +10,7 @@ SUN = date(2026, 8, 9)
 
 
 def op(id):
-    return OperatorData(id, f"Op{id}", 40, 5, False, 0, (), (1,))
+    return OperatorData(id, f"Op{id}", 8, 5, False, (), (1,))
 
 
 def test_weekend_fairness_spreads_load():
@@ -23,16 +23,34 @@ def test_weekend_fairness_spreads_load():
     assert r.soft_report["weekend_spread"] == 0
 
 
-def test_stability_prefers_same_start():
+def test_weekly_homogeneity_same_start():
     tue = MON + timedelta(days=1)
     catalog = [
         ShiftSlot(1, MON, 8, 16), ShiftSlot(1, MON, 14, 22),
         ShiftSlot(1, tue, 8, 16), ShiftSlot(1, tue, 14, 22),
     ]
-    # lun forzato a 8-16 (copertura ora 8); mar coperto da entrambi (ora 14)
+    # lun coperto solo a ora 8; mar coperto a ora 14 (entrambi i turni lo coprono)
     coverage = [CoverageData(1, MON, 8, 1), CoverageData(1, tue, 14, 1)]
     r = solve_plan([op(1)], [], coverage, catalog, DEFAULT_RULES)
     by_date = {a.date: a for a in r.assignments}
     assert by_date[MON].start_hour == 8
-    assert by_date[tue].start_hour == 8   # stesso start, non 14
-    assert r.soft_report["start_changes"] == 0
+    assert by_date[tue].start_hour == 8   # stesso inizio, non 14
+    assert r.soft_report["week_homogeneity_excess"] == 0
+
+
+def test_weekly_homogeneity_mixed_when_forced():
+    tue = MON + timedelta(days=1)
+    catalog = [ShiftSlot(1, MON, 9, 17), ShiftSlot(1, tue, 14, 22)]
+    # ogni giorno ha un solo turno possibile a inizio diverso: mix inevitabile
+    coverage = [CoverageData(1, MON, 9, 1), CoverageData(1, tue, 14, 1)]
+    r = solve_plan([op(1)], [], coverage, catalog, DEFAULT_RULES)
+    assert len(r.assignments) == 2
+    assert r.soft_report["week_homogeneity_excess"] == 1
+
+
+def test_weekly_homogeneity_counts_non_adjacent():
+    wed = MON + timedelta(days=2)
+    catalog = [ShiftSlot(1, MON, 9, 17), ShiftSlot(1, wed, 14, 22)]
+    coverage = [CoverageData(1, MON, 9, 1), CoverageData(1, wed, 14, 1)]
+    r = solve_plan([op(1)], [], coverage, catalog, DEFAULT_RULES)
+    assert r.soft_report["week_homogeneity_excess"] == 1
