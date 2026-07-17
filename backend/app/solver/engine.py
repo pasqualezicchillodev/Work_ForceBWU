@@ -218,12 +218,17 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
             model.Add(chg >= both - same)
             start_changes.append(chg)
 
+    # Un turno superfluo può guadagnare al massimo weight_fairness per spread
+    # (weekend+serale = 2×weight_fairness) più fino a 2 cambi-inizio rimossi
+    # (2×weight_stability) = 14 con i default: la penalità deve superarlo perché
+    # aggiungere un turno non necessario non sia mai co-ottimo. Un turno che copre
+    # davvero un buco risparmia comunque weight_shortfall (1000) ≫ extra_penalty.
+    extra_penalty = rules["weight_fairness"] * 2 + rules["weight_stability"] * 2 + 1
     model.Minimize(
         rules["weight_shortfall"] * total_slack
         + rules["weight_fairness"] * (weekend_spread + evening_spread)
         + rules["weight_stability"] * sum(start_changes)
-        # turni non necessari mai co-ottimi; coefficiente 1 < ogni peso configurato
-        + sum(x.values())
+        + extra_penalty * sum(x.values())
     )
 
     solver = cp_model.CpSolver()

@@ -91,3 +91,18 @@ def test_no_spurious_assignments():
     ops = [op(1), op(2, name="Luca")]
     r = solve_plan(ops, [], [cov(MON)], [slot(MON)], DEFAULT_RULES)
     assert len(r.assignments) == 1
+
+
+def test_no_spurious_weekend_assignments():
+    # copertura sabato per 1: il solver non deve aggiungere il secondo operatore per pareggiare lo spread weekend
+    sat = date(2026, 8, 8)
+    ops = [op(1), op(2, name="Luca")]
+    r = solve_plan(ops, [], [cov(sat)], [slot(sat)], DEFAULT_RULES)
+    assert len(r.assignments) == 1
+
+
+def test_no_spurious_evening_assignments():
+    # copertura serale per 1: il solver non deve aggiungere il secondo operatore per pareggiare lo spread serale
+    ops = [op(1), op(2, name="Luca")]
+    r = solve_plan(ops, [], [cov(MON, hour=20)], [slot(MON, start=14, end=22)], DEFAULT_RULES)
+    assert len(r.assignments) == 1
