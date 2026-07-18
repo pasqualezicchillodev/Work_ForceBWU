@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
+import { Alert, Button, Card, Input, Select } from "../components/ui";
 
 interface AssistantSettings {
   provider: string;
@@ -30,28 +31,38 @@ export default function Settings() {
   return (
     <div className="space-y-4 max-w-md">
       <h2 className="text-lg font-semibold">Impostazioni assistente AI</h2>
-      {error && <div className="rounded border border-red-300 bg-red-50 text-red-800 px-3 py-2 text-xs">{error}</div>}
-      <label className="block">Provider
-        <select className="border rounded px-2 py-1 w-full" value={form.provider}
-          onChange={(e) => setForm({ ...form, provider: e.target.value })}>
-          <option value="anthropic">Anthropic</option>
-          <option value="openai">OpenAI / compatibile</option>
-        </select>
-      </label>
-      <label className="block">API key
-        <input type="password" className="border rounded px-2 py-1 w-full" value={form.api_key}
-          onChange={(e) => setForm({ ...form, api_key: e.target.value })} />
-      </label>
-      <label className="block">Base URL (opzionale)
-        <input className="border rounded px-2 py-1 w-full" placeholder="default del provider"
-          value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} />
-      </label>
-      <label className="block">Modello (opzionale)
-        <input className="border rounded px-2 py-1 w-full" placeholder="default del provider"
-          value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} />
-      </label>
-      <button className="rounded bg-blue-600 text-white px-3 py-1" onClick={save}>Salva</button>
-      {saved && <span className="text-green-700 ml-2">Salvato ✓</span>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      <Card>
+        <div className="space-y-3">
+          <label className="block text-sm text-neutral-700">
+            Provider
+            <Select className="mt-1" value={form.provider}
+              onChange={(e) => setForm({ ...form, provider: e.target.value })}>
+              <option value="anthropic">Anthropic</option>
+              <option value="openai">OpenAI / compatibile</option>
+            </Select>
+          </label>
+          <label className="block text-sm text-neutral-700">
+            API key
+            <Input type="password" className="mt-1" value={form.api_key}
+              onChange={(e) => setForm({ ...form, api_key: e.target.value })} />
+          </label>
+          <label className="block text-sm text-neutral-700">
+            Base URL (opzionale)
+            <Input className="mt-1" placeholder="default del provider"
+              value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} />
+          </label>
+          <label className="block text-sm text-neutral-700">
+            Modello (opzionale)
+            <Input className="mt-1" placeholder="default del provider"
+              value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} />
+          </label>
+          <div className="flex items-center gap-2">
+            <Button onClick={save}>Salva</Button>
+            {saved && <span className="text-success-700">Salvato ✓</span>}
+          </div>
+        </div>
+      </Card>
     </div>
   );
 }
