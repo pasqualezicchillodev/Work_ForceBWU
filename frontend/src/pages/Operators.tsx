@@ -56,36 +56,38 @@ export default function Operators() {
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Operatori</h2>
       {error && <Alert tone="danger">{error}</Alert>}
-      <Card className="max-w-xl space-y-3">
-        <Input placeholder="Nome"
-          value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <div className="flex gap-4 items-center flex-wrap">
-          <label className="flex items-center gap-2 text-neutral-700">
-            Ore giornaliere
-            <Select className="w-20" options={DAILY_HOURS_OPTIONS}
-              value={form.daily_hours}
-              onChange={(e) => setForm({ ...form, daily_hours: Number(e.target.value) })} />
-          </label>
-          <label className="flex items-center gap-2 text-neutral-700">
-            Max giorni
-            <Input type="number" className="w-16"
-              value={form.max_days_per_week}
-              onChange={(e) => setForm({ ...form, max_days_per_week: Number(e.target.value) })} />
-          </label>
-          <Checkbox label="Straordinario consentito" checked={form.overtime_allowed}
-            onChange={(e) => setForm({ ...form, overtime_allowed: e.target.checked })} />
+      <Card className="max-w-xl">
+        <div className="space-y-3">
+          <Input placeholder="Nome"
+            value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <div className="flex gap-4 items-center flex-wrap">
+            <label className="flex items-center gap-2 text-neutral-700">
+              Ore giornaliere
+              <Select className="w-20" options={DAILY_HOURS_OPTIONS}
+                value={form.daily_hours}
+                onChange={(e) => setForm({ ...form, daily_hours: Number(e.target.value) })} />
+            </label>
+            <label className="flex items-center gap-2 text-neutral-700">
+              Max giorni
+              <Input type="number" className="w-16"
+                value={form.max_days_per_week}
+                onChange={(e) => setForm({ ...form, max_days_per_week: Number(e.target.value) })} />
+            </label>
+            <Checkbox label="Straordinario consentito" checked={form.overtime_allowed}
+              onChange={(e) => setForm({ ...form, overtime_allowed: e.target.checked })} />
+          </div>
+          <Input placeholder="Skill (es. english)"
+            value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} />
+          <div className="flex gap-3 flex-wrap">
+            {teams.map((t) => (
+              <Checkbox key={t.id} label={t.name} checked={form.team_ids.includes(t.id)}
+                onChange={() => toggleTeam(t.id)} />
+            ))}
+          </div>
+          <Button onClick={save} disabled={!form.name}>
+            {editingId ? "Aggiorna" : "Crea"}
+          </Button>
         </div>
-        <Input placeholder="Skill (es. english)"
-          value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} />
-        <div className="flex gap-3 flex-wrap">
-          {teams.map((t) => (
-            <Checkbox key={t.id} label={t.name} checked={form.team_ids.includes(t.id)}
-              onChange={() => toggleTeam(t.id)} />
-          ))}
-        </div>
-        <Button onClick={save} disabled={!form.name}>
-          {editingId ? "Aggiorna" : "Crea"}
-        </Button>
       </Card>
       <Table className="max-w-2xl">
         <THead>

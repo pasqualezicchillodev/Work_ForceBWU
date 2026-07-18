@@ -50,21 +50,23 @@ export default function Teams() {
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Team</h2>
       {error && <Alert tone="danger">{error}</Alert>}
-      <Card className="max-w-xl space-y-3">
-        <Input placeholder="Nome team"
-          value={name} onChange={(e) => setName(e.target.value)} />
-        <div className="grid grid-cols-7 gap-1">
-          {DAYS.map(([k, label]) => (
-            <label key={k} className="text-center text-xs text-neutral-600">
-              {label}
-              <Input className="px-1 py-0.5 text-center" placeholder="7-21"
-                value={hours[k]} onChange={(e) => setHours({ ...hours, [k]: e.target.value })} />
-            </label>
-          ))}
+      <Card className="max-w-xl">
+        <div className="space-y-3">
+          <Input placeholder="Nome team"
+            value={name} onChange={(e) => setName(e.target.value)} />
+          <div className="grid grid-cols-7 gap-1">
+            {DAYS.map(([k, label]) => (
+              <label key={k} className="text-center text-xs text-neutral-600">
+                {label}
+                <Input className="px-1 py-0.5 text-center" placeholder="7-21"
+                  value={hours[k]} onChange={(e) => setHours({ ...hours, [k]: e.target.value })} />
+              </label>
+            ))}
+          </div>
+          <Button onClick={save} disabled={!name}>
+            {editingId ? "Aggiorna" : "Crea"}
+          </Button>
         </div>
-        <Button onClick={save} disabled={!name}>
-          {editingId ? "Aggiorna" : "Crea"}
-        </Button>
       </Card>
       <Table className="max-w-xl">
         <THead>
