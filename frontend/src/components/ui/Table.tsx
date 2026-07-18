@@ -1,6 +1,5 @@
 import {
   HTMLAttributes,
-  TableHTMLAttributes,
   TdHTMLAttributes,
   ThHTMLAttributes,
 } from "react";
@@ -24,10 +23,10 @@ export function Table({
   className = "",
   children,
   ...props
-}: TableHTMLAttributes<HTMLTableElement>) {
+}: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-neutral-200">
-      <table className={`w-full text-left text-sm ${className}`} {...props}>
+    <div className={`overflow-x-auto rounded-lg border border-neutral-200 ${className}`} {...props}>
+      <table className="w-full text-left text-sm">
         {children}
       </table>
     </div>
