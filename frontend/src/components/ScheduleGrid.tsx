@@ -19,7 +19,7 @@ const TEAM_TINTS = [
   "bg-brand-100 text-brand-800",
   "bg-info-100 text-info-800",
   "bg-success-100 text-success-800",
-  "bg-warning-100 text-warning-800",
+  "bg-brand-200 text-brand-800",
   "bg-neutral-200 text-neutral-800",
 ];
 
