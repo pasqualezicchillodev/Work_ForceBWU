@@ -1,3 +1,22 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-neutral-50 font-sans text-sm text-neutral-900 antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-semibold text-neutral-900;
+  }
+
+  /* Visible focus ring by default; components below layer their own
+     focus-visible rings on top for interactive states, this is the fallback
+     for any native element that doesn't. */
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-600 ring-offset-2 ring-offset-white;
+  }
+}
