@@ -4,6 +4,7 @@ import { api, Coverage, Operator, PlanDetail, Team } from "../api/client";
 import ScheduleGrid from "../components/ScheduleGrid";
 import AlertsPanel from "../components/AlertsPanel";
 import CoverageHeatmap from "../components/CoverageHeatmap";
+import { Alert, Badge, Button } from "../components/ui";
 
 type Tab = "grid" | "heatmap" | "alerts";
 
@@ -48,22 +49,24 @@ export default function PlanDetailPage() {
 
   return (
     <div className="space-y-4">
-      {error && <div className="rounded border border-red-300 bg-red-50 text-red-800 px-3 py-2 text-xs">{error}</div>}
+      {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex items-center gap-4">
-        <h2 className="text-lg font-semibold">{plan.name}</h2>
-        <span className="text-gray-500">{plan.start_date} → {plan.end_date}</span>
-        <button className="rounded bg-blue-600 text-white px-3 py-1" onClick={run} disabled={running}>
+        <h2 className="text-lg font-semibold text-neutral-900">{plan.name}</h2>
+        <span className="text-neutral-500">{plan.start_date} → {plan.end_date}</span>
+        <Button onClick={run} disabled={running}>
           {running ? "Generazione…" : "Genera turni"}
-        </button>
+        </Button>
         {plan.alerts.length > 0 && (
-          <span className="rounded bg-red-100 text-red-700 px-2 py-0.5">{plan.alerts.length} alert</span>
+          <Badge tone="danger">{plan.alerts.length} alert</Badge>
         )}
       </div>
-      <div className="flex gap-2 border-b">
+      <div className="flex gap-2 border-b border-neutral-200">
         {([["grid", "Griglia"], ["heatmap", "Copertura"], ["alerts", "Alert"]] as [Tab, string][]).map(
           ([key, label]) => (
             <button key={key} onClick={() => setTab(key)}
-              className={`px-3 py-1 ${tab === key ? "border-b-2 border-blue-600 font-medium" : "text-gray-500"}`}>
+              className={`px-3 py-1 ${tab === key
+                ? "border-b-2 border-brand-600 text-brand-700 font-medium"
+                : "text-neutral-500 hover:text-neutral-700"}`}>
               {label}
             </button>
           ))}

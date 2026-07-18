@@ -1,8 +1,43 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
+import { Alert, Button, Input } from "./ui";
 
 interface Msg { role: "user" | "assistant"; content: string }
 interface PendingAction { id: number; tool_name: string; payload: Record<string, unknown> }
+
+const ACTION_LABELS: Record<string, string> = {
+  create_operator: "Crea operatore",
+  create_absence: "Registra assenza",
+  set_coverage: "Imposta copertura",
+  run_plan: "Genera turni",
+};
+
+const FIELD_LABELS: Record<string, string> = {
+  name: "Nome",
+  daily_hours: "Ore giornaliere",
+  max_days_per_week: "Giorni max/settimana",
+  overtime_allowed: "Straordinari consentiti",
+  skills: "Competenze",
+  team_ids: "Team",
+  operator_id: "Operatore",
+  type: "Tipo",
+  start_date: "Dal",
+  end_date: "Al",
+  team_id: "Team",
+  date: "Data",
+  hour: "Ora",
+  required: "Richiesti",
+  required_skill: "Richiesti con competenza",
+  skill: "Competenza",
+  plan_id: "Piano",
+};
+
+function fieldValue(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (Array.isArray(value)) return value.length ? value.join(", ") : null;
+  if (typeof value === "boolean") return value ? "Sì" : "No";
+  return String(value);
+}
 
 export default function ChatPanel() {
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -56,39 +91,52 @@ export default function ChatPanel() {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="border-b p-3 font-semibold">Assistente</div>
+      <div className="border-b border-neutral-200 p-3 font-semibold text-neutral-900">Assistente</div>
       <div className="flex-1 overflow-y-auto p-3 space-y-2 text-sm">
         {messages.length === 0 && (
-          <p className="text-gray-400 text-xs">
+          <p className="text-neutral-400 text-xs">
             Chiedimi di inserire dati, generare turni o spiegare gli alert.
           </p>
         )}
         {messages.map((m, i) => (
-          <div key={i} className={`rounded p-2 whitespace-pre-wrap ${
-            m.role === "user" ? "bg-blue-50 ml-6" : "bg-gray-100 mr-6"}`}>
+          <div key={i} className={`rounded-lg p-2 whitespace-pre-wrap ${
+            m.role === "user" ? "bg-brand-50 text-neutral-900 ml-6" : "bg-neutral-100 text-neutral-900 mr-6"}`}>
             {m.content}
           </div>
         ))}
         {pending.map((a) => (
-          <div key={a.id} className="rounded border border-amber-300 bg-amber-50 p-2 text-xs space-y-1">
-            <div className="font-medium">Conferma azione: {a.tool_name}</div>
-            <pre className="overflow-x-auto">{JSON.stringify(a.payload, null, 1)}</pre>
-            <div className="space-x-2">
-              <button className="rounded bg-green-600 text-white px-2 py-0.5" disabled={resolving !== null}
-                onClick={() => resolve(a, true)}>Conferma</button>
-              <button className="rounded bg-red-600 text-white px-2 py-0.5" disabled={resolving !== null}
-                onClick={() => resolve(a, false)}>Rifiuta</button>
+          <Alert key={a.id} tone="warning" className="space-y-1.5 text-xs">
+            <div className="font-medium">
+              Conferma azione: {ACTION_LABELS[a.tool_name] ?? a.tool_name}
             </div>
-          </div>
+            <div className="space-y-0.5">
+              {Object.entries(a.payload).map(([k, v]) => {
+                const val = fieldValue(v);
+                if (val === null) return null;
+                return (
+                  <div key={k}>
+                    <span className="text-warning-700">{FIELD_LABELS[k] ?? k}:</span> {val}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex gap-2 pt-0.5">
+              <Button variant="primary" size="sm" disabled={resolving !== null}
+                onClick={() => resolve(a, true)}>Conferma</Button>
+              <Button variant="danger" size="sm" disabled={resolving !== null}
+                onClick={() => resolve(a, false)}>Rifiuta</Button>
+            </div>
+          </Alert>
         ))}
-        {busy && <p className="text-gray-400 text-xs">Sto pensando…</p>}
+        {busy && <p className="text-neutral-400 text-xs">Sto pensando…</p>}
         <div ref={bottomRef} />
       </div>
-      <div className="border-t p-2 flex gap-1">
-        <input className="border rounded px-2 py-1 flex-1" value={input}
-          placeholder="Scrivi…" onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && send()} />
-        <button className="rounded bg-blue-600 text-white px-3" onClick={send} disabled={busy}>→</button>
+      <div className="border-t border-neutral-200 p-2 flex gap-2">
+        <div className="flex-1">
+          <Input value={input} placeholder="Scrivi…" onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && send()} />
+        </div>
+        <Button onClick={send} disabled={busy}>→</Button>
       </div>
     </div>
   );
