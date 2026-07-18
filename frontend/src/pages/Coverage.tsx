@@ -68,11 +68,13 @@ export default function CoveragePage() {
       <h2 className="text-lg font-semibold">Coperture minime</h2>
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex gap-4 items-center">
-        <Select className="w-40" value={teamId}
-          onChange={(e) => setTeamId(Number(e.target.value))}>
-          <option value={0}>Team…</option>
-          {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </Select>
+        <div className="w-40">
+          <Select value={teamId}
+            onChange={(e) => setTeamId(Number(e.target.value))}>
+            <option value={0}>Team…</option>
+            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </Select>
+        </div>
         <label className="inline-flex items-center justify-center rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2">
           Importa CSV forecast
           <input type="file" accept=".csv" className="hidden"
@@ -90,11 +92,15 @@ export default function CoveragePage() {
           <Card className="max-w-3xl">
             <div className="space-y-3">
               <div className="flex gap-2 items-center flex-wrap">
-                <Input type="date" className="w-40" value={form.from}
-                  onChange={(e) => setForm({ ...form, from: e.target.value })} />
+                <div className="w-40">
+                  <Input type="date" value={form.from}
+                    onChange={(e) => setForm({ ...form, from: e.target.value })} />
+                </div>
                 <span>→</span>
-                <Input type="date" className="w-40" value={form.to}
-                  onChange={(e) => setForm({ ...form, to: e.target.value })} />
+                <div className="w-40">
+                  <Input type="date" value={form.to}
+                    onChange={(e) => setForm({ ...form, to: e.target.value })} />
+                </div>
                 {DAYS.map(([d, l]) => (
                   <Checkbox key={d} label={l} checked={form.weekdays.includes(d)}
                     onChange={() => toggleDay(d)} />
@@ -102,20 +108,28 @@ export default function CoveragePage() {
               </div>
               <div className="flex gap-4 items-center flex-wrap">
                 <label className="flex items-center gap-2 text-neutral-700">Dalle
-                  <Input type="number" min={0} max={23} className="w-16"
-                    value={form.hourFrom} onChange={(e) => setForm({ ...form, hourFrom: Number(e.target.value) })} />
+                  <div className="w-16">
+                    <Input type="number" min={0} max={23}
+                      value={form.hourFrom} onChange={(e) => setForm({ ...form, hourFrom: Number(e.target.value) })} />
+                  </div>
                 </label>
                 <label className="flex items-center gap-2 text-neutral-700">Alle
-                  <Input type="number" min={1} max={24} className="w-16"
-                    value={form.hourTo} onChange={(e) => setForm({ ...form, hourTo: Number(e.target.value) })} />
+                  <div className="w-16">
+                    <Input type="number" min={1} max={24}
+                      value={form.hourTo} onChange={(e) => setForm({ ...form, hourTo: Number(e.target.value) })} />
+                  </div>
                 </label>
                 <label className="flex items-center gap-2 text-neutral-700">Richiesti
-                  <Input type="number" min={0} className="w-16"
-                    value={form.required} onChange={(e) => setForm({ ...form, required: Number(e.target.value) })} />
+                  <div className="w-16">
+                    <Input type="number" min={0}
+                      value={form.required} onChange={(e) => setForm({ ...form, required: Number(e.target.value) })} />
+                  </div>
                 </label>
                 <label className="flex items-center gap-2 text-neutral-700">Di cui bilingue
-                  <Input type="number" min={0} className="w-16"
-                    value={form.requiredSkill} onChange={(e) => setForm({ ...form, requiredSkill: Number(e.target.value) })} />
+                  <div className="w-16">
+                    <Input type="number" min={0}
+                      value={form.requiredSkill} onChange={(e) => setForm({ ...form, requiredSkill: Number(e.target.value) })} />
+                  </div>
                 </label>
                 <Button onClick={apply} disabled={!form.from || !form.to}>Applica</Button>
               </div>

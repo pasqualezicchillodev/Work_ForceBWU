@@ -63,15 +63,19 @@ export default function Operators() {
           <div className="flex gap-4 items-center flex-wrap">
             <label className="flex items-center gap-2 text-neutral-700">
               Ore giornaliere
-              <Select className="w-20" options={DAILY_HOURS_OPTIONS}
-                value={form.daily_hours}
-                onChange={(e) => setForm({ ...form, daily_hours: Number(e.target.value) })} />
+              <div className="w-20">
+                <Select options={DAILY_HOURS_OPTIONS}
+                  value={form.daily_hours}
+                  onChange={(e) => setForm({ ...form, daily_hours: Number(e.target.value) })} />
+              </div>
             </label>
             <label className="flex items-center gap-2 text-neutral-700">
               Max giorni
-              <Input type="number" className="w-16"
-                value={form.max_days_per_week}
-                onChange={(e) => setForm({ ...form, max_days_per_week: Number(e.target.value) })} />
+              <div className="w-16">
+                <Input type="number"
+                  value={form.max_days_per_week}
+                  onChange={(e) => setForm({ ...form, max_days_per_week: Number(e.target.value) })} />
+              </div>
             </label>
             <Checkbox label="Straordinario consentito" checked={form.overtime_allowed}
               onChange={(e) => setForm({ ...form, overtime_allowed: e.target.checked })} />

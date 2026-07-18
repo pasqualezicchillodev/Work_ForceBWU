@@ -33,19 +33,27 @@ export default function Absences() {
       {error && <Alert tone="danger">{error}</Alert>}
       <Card className="max-w-2xl">
         <div className="flex gap-2 items-end flex-wrap">
-          <Select className="w-40" value={form.operator_id}
-            onChange={(e) => setForm({ ...form, operator_id: Number(e.target.value) })}>
-            <option value={0}>Operatore…</option>
-            {operators.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </Select>
-          <Select className="w-36" value={form.type}
-            onChange={(e) => setForm({ ...form, type: e.target.value })}>
-            {TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </Select>
-          <Input type="date" className="w-40" value={form.start_date}
-            onChange={(e) => setForm({ ...form, start_date: e.target.value })} />
-          <Input type="date" className="w-40" value={form.end_date}
-            onChange={(e) => setForm({ ...form, end_date: e.target.value })} />
+          <div className="w-40">
+            <Select value={form.operator_id}
+              onChange={(e) => setForm({ ...form, operator_id: Number(e.target.value) })}>
+              <option value={0}>Operatore…</option>
+              {operators.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </Select>
+          </div>
+          <div className="w-36">
+            <Select value={form.type}
+              onChange={(e) => setForm({ ...form, type: e.target.value })}>
+              {TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </Select>
+          </div>
+          <div className="w-40">
+            <Input type="date" value={form.start_date}
+              onChange={(e) => setForm({ ...form, start_date: e.target.value })} />
+          </div>
+          <div className="w-40">
+            <Input type="date" value={form.end_date}
+              onChange={(e) => setForm({ ...form, end_date: e.target.value })} />
+          </div>
           <Button onClick={save}
             disabled={!form.operator_id || !form.start_date || !form.end_date}>Aggiungi</Button>
         </div>

@@ -48,16 +48,22 @@ export default function Dashboard() {
       {error && <Alert tone="danger">{error}</Alert>}
       <Card className="max-w-3xl">
         <div className="flex gap-2 items-end flex-wrap">
-          <Input placeholder="Nome piano" className="w-48"
-            value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <div className="w-48">
+            <Input placeholder="Nome piano"
+              value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </div>
           {teams.map((t) => (
             <Checkbox key={t.id} label={t.name} checked={form.team_ids.includes(t.id)}
               onChange={() => toggleTeam(t.id)} />
           ))}
-          <Input type="date" className="w-40" value={form.start_date}
-            onChange={(e) => setForm({ ...form, start_date: e.target.value })} />
-          <Input type="date" className="w-40" value={form.end_date}
-            onChange={(e) => setForm({ ...form, end_date: e.target.value })} />
+          <div className="w-40">
+            <Input type="date" value={form.start_date}
+              onChange={(e) => setForm({ ...form, start_date: e.target.value })} />
+          </div>
+          <div className="w-40">
+            <Input type="date" value={form.end_date}
+              onChange={(e) => setForm({ ...form, end_date: e.target.value })} />
+          </div>
           <Button onClick={create}
             disabled={!form.name || !form.team_ids.length || !form.start_date || !form.end_date}>
             Crea piano
