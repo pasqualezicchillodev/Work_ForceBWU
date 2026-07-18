@@ -73,7 +73,7 @@ export default function CoveragePage() {
           <option value={0}>Team…</option>
           {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </Select>
-        <label className="inline-flex items-center justify-center rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50 cursor-pointer">
+        <label className="inline-flex items-center justify-center rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2">
           Importa CSV forecast
           <input type="file" accept=".csv" className="hidden"
             onChange={(e) => e.target.files && importCsv(e.target.files[0])} />
