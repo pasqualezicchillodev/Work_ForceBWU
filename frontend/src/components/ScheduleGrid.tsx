@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Assignment, Operator, PlanDetail, Team, ValidationResult } from "../api/client";
+import { Alert, Button, Card, Input, Select } from "./ui";
 
 function datesOf(plan: PlanDetail["plan"]): string[] {
   const out: string[] = [];
@@ -12,7 +13,15 @@ function datesOf(plan: PlanDetail["plan"]): string[] {
   return out;
 }
 
-const TEAM_COLORS = ["bg-blue-100", "bg-green-100", "bg-amber-100", "bg-purple-100", "bg-pink-100"];
+// Soft team tints on the design-system palette (brand + semantic scales),
+// replacing the old stock blue/green/amber/purple/pink backgrounds.
+const TEAM_TINTS = [
+  "bg-brand-100 text-brand-800",
+  "bg-info-100 text-info-800",
+  "bg-success-100 text-success-800",
+  "bg-warning-100 text-warning-800",
+  "bg-neutral-200 text-neutral-800",
+];
 
 interface Props {
   detail: PlanDetail;
@@ -34,16 +43,23 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
   const dates = datesOf(detail.plan);
   const planOps = operators.filter((o) => o.team_ids.some((t) => detail.plan.team_ids.includes(t)));
   const teamName = (id: number) => teams.find((t) => t.id === id)?.name ?? id;
-  const teamColor = (id: number) =>
-    TEAM_COLORS[detail.plan.team_ids.indexOf(id) % TEAM_COLORS.length];
+  const teamTint = (id: number) =>
+    TEAM_TINTS[detail.plan.team_ids.indexOf(id) % TEAM_TINTS.length];
   const cellOf = (opId: number, date: string) =>
     assignments.find((a) => a.operator_id === opId && a.date === date);
 
+  // Missing severity counts as error (retro-compat with older backends).
+  const errors = validation?.violations.filter((v) => v.severity !== "warning") ?? [];
+  const warnings = validation?.violations.filter((v) => v.severity === "warning") ?? [];
+
   const openEditor = (opId: number, date: string) => {
     const cur = cellOf(opId, date);
+    // Default shift length = the edited row's operator daily_hours (manual
+    // 4/6/8 override stays possible; validation flags duration_mismatch).
+    const op = planOps.find((o) => o.id === opId);
     setDraft(cur
       ? { team_id: cur.team_id, start_hour: cur.start_hour, duration: cur.end_hour - cur.start_hour }
-      : { team_id: detail.plan.team_ids[0], start_hour: 9, duration: 8 });
+      : { team_id: detail.plan.team_ids[0], start_hour: 9, duration: op?.daily_hours ?? 8 });
     setEditing({ opId, date });
   };
 
@@ -75,82 +91,96 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
 
   return (
     <div className="space-y-3">
-      {error && (
-        <div className="rounded border border-red-300 bg-red-50 text-red-800 px-3 py-2 text-xs">{error}</div>
-      )}
+      {error && <Alert tone="danger" className="text-xs">{error}</Alert>}
       <div className="flex items-center gap-3">
-        <button className="rounded bg-blue-600 text-white px-3 py-1 disabled:opacity-50"
-          onClick={save} disabled={!dirty}>Salva modifiche</button>
+        <Button size="sm" onClick={save} disabled={!dirty}>Salva modifiche</Button>
         {validation && (
-          <span className="text-xs">
-            {validation.violations.length === 0 && validation.gaps.length === 0
+          <span className="text-xs text-neutral-600">
+            {errors.length === 0 && warnings.length === 0 && validation.gaps.length === 0
               ? "Nessuna violazione"
-              : `${validation.violations.length} violazioni, ${validation.gaps.length} buchi`}
+              : `${errors.length} violazioni, ${warnings.length} avvisi, ${validation.gaps.length} buchi`}
           </span>
         )}
       </div>
-      {validation && validation.violations.length > 0 && (
-        <div className="rounded border border-red-300 bg-red-50 p-2 text-xs space-y-1">
-          {validation.violations.map((v, i) => (
-            <div key={i}>⛔ {v.date} — {v.code}: {v.detail}</div>
+      {errors.length > 0 && (
+        <Alert tone="danger" className="text-xs space-y-1">
+          <div className="font-semibold">Violazioni</div>
+          {errors.map((v, i) => (
+            <div key={i}>{v.date} — {v.code}: {v.detail}</div>
           ))}
-        </div>
+        </Alert>
+      )}
+      {warnings.length > 0 && (
+        <Alert tone="warning" className="text-xs space-y-1">
+          <div className="font-semibold">Straordinari da confermare</div>
+          {warnings.map((v, i) => (
+            <div key={i}>{v.date} — {v.code}: {v.detail}</div>
+          ))}
+        </Alert>
       )}
       {validation && validation.gaps.length > 0 && (
-        <div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs space-y-1">
+        <Alert tone="warning" className="text-xs space-y-1">
+          <div className="font-semibold">Buchi di copertura</div>
           {validation.gaps.map((g, i) => (
-            <div key={i}>⚠️ {g.date} {g.hour}:00 {teamName(g.team_id)} — mancano {g.missing}
+            <div key={i}>{g.date} {g.hour}:00 {teamName(g.team_id)} — mancano {g.missing}
               {g.missing_skill > 0 && `, ${g.missing_skill} bilingue`}</div>
           ))}
-        </div>
+        </Alert>
       )}
-      <div className="overflow-x-auto">
-        <table className="text-xs border-collapse">
-          <thead>
-            <tr>
-              <th className="border px-2 py-1 bg-gray-50 sticky left-0">Operatore</th>
-              {dates.map((d) => <th key={d} className="border px-2 py-1 bg-gray-50">{d.slice(5)}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {planOps.map((op) => (
-              <tr key={op.id}>
-                <td className="border px-2 py-1 font-medium sticky left-0 bg-white">{op.name}</td>
-                {dates.map((d) => {
-                  const a = cellOf(op.id, d);
-                  return (
-                    <td key={d} className={`border px-1 py-1 cursor-pointer text-center min-w-16
-                        ${a ? teamColor(a.team_id) : "hover:bg-gray-100"}`}
-                      onClick={() => openEditor(op.id, d)}>
-                      {a ? `${a.start_hour}–${a.end_hour} ${teamName(a.team_id)}` : ""}
-                    </td>
-                  );
-                })}
+      <Card>
+        <div className="overflow-x-auto">
+          <table className="text-xs border-collapse">
+            <thead>
+              <tr>
+                <th className="border border-neutral-200 bg-neutral-50 px-2 py-1.5 text-left font-medium text-neutral-500 sticky left-0 z-10">Operatore</th>
+                {dates.map((d) => (
+                  <th key={d} className="border border-neutral-200 bg-neutral-50 px-2 py-1.5 font-medium text-neutral-500">{d.slice(5)}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {editing && (
-        <div className="rounded border p-3 flex gap-2 items-end flex-wrap bg-gray-50">
-          <span className="text-xs font-medium">
-            {planOps.find((o) => o.id === editing.opId)?.name} — {editing.date}
-          </span>
-          <select className="border rounded px-2 py-1" value={draft.team_id}
-            onChange={(e) => setDraft({ ...draft, team_id: Number(e.target.value) })}>
-            {detail.plan.team_ids.map((id) => <option key={id} value={id}>{teamName(id)}</option>)}
-          </select>
-          <label>Inizio <input type="number" min={0} max={23} className="border rounded px-2 py-1 w-16"
-            value={draft.start_hour}
-            onChange={(e) => setDraft({ ...draft, start_hour: Number(e.target.value) })} /></label>
-          <label>Durata <select className="border rounded px-2 py-1" value={draft.duration}
-            onChange={(e) => setDraft({ ...draft, duration: Number(e.target.value) })}>
-            {[4, 6, 8].map((h) => <option key={h} value={h}>{h}h</option>)}
-          </select></label>
-          <button className="rounded bg-blue-600 text-white px-3 py-1" onClick={() => applyDraft(false)}>Imposta</button>
-          <button className="rounded bg-red-600 text-white px-3 py-1" onClick={() => applyDraft(true)}>Rimuovi</button>
-          <button className="rounded border px-3 py-1" onClick={() => setEditing(null)}>Annulla</button>
+            </thead>
+            <tbody>
+              {planOps.map((op) => (
+                <tr key={op.id}>
+                  <td className="border border-neutral-200 bg-white px-2 py-1 font-medium text-neutral-800 whitespace-nowrap sticky left-0 z-10">{op.name}</td>
+                  {dates.map((d) => {
+                    const a = cellOf(op.id, d);
+                    return (
+                      <td key={d} className={`border border-neutral-200 px-1 py-1 cursor-pointer text-center min-w-16 whitespace-nowrap transition-colors
+                          ${a ? teamTint(a.team_id) : "text-neutral-400 hover:bg-neutral-100"}`}
+                        onClick={() => openEditor(op.id, d)}>
+                        {a ? `${a.start_hour}–${a.end_hour} ${teamName(a.team_id)}` : ""}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
+      </Card>
+      {editing && (
+        <Card title={`${planOps.find((o) => o.id === editing.opId)?.name ?? ""} — ${editing.date}`}>
+          <div className="flex gap-3 items-end flex-wrap">
+            <label className="w-40 text-xs text-neutral-600">Team
+              <Select className="mt-1" value={draft.team_id}
+                onChange={(e) => setDraft({ ...draft, team_id: Number(e.target.value) })}
+                options={detail.plan.team_ids.map((id) => ({ value: id, label: String(teamName(id)) }))} />
+            </label>
+            <label className="w-20 text-xs text-neutral-600">Inizio
+              <Input type="number" min={0} max={23} className="mt-1"
+                value={draft.start_hour}
+                onChange={(e) => setDraft({ ...draft, start_hour: Number(e.target.value) })} />
+            </label>
+            <label className="w-24 text-xs text-neutral-600">Durata
+              <Select className="mt-1" value={draft.duration}
+                onChange={(e) => setDraft({ ...draft, duration: Number(e.target.value) })}
+                options={[4, 6, 8].map((h) => ({ value: h, label: `${h}h` }))} />
+            </label>
+            <Button size="sm" onClick={() => applyDraft(false)}>Imposta</Button>
+            <Button size="sm" variant="danger" onClick={() => applyDraft(true)}>Rimuovi</Button>
+            <Button size="sm" variant="secondary" onClick={() => setEditing(null)}>Annulla</Button>
+          </div>
+        </Card>
       )}
     </div>
   );
