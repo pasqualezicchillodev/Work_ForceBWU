@@ -24,7 +24,7 @@ def diagnose_gaps(gaps, assignments, operators, absences, rules) -> list[dict]:
     for g in gaps:
         reasons = [
             {"operator_id": op.id, "name": op.name,
-             "reason": _reason(op, g, by_op_date, absences, rules)}
+             "reason": _reason(op, g, by_op_date, absences)}
             for op in operators
         ]
         out.append({
@@ -40,7 +40,7 @@ def diagnose_gaps(gaps, assignments, operators, absences, rules) -> list[dict]:
     return out
 
 
-def _reason(op, gap, by_op_date, absences, rules) -> str:
+def _reason(op, gap, by_op_date, absences) -> str:
     if gap.missing == 0 and gap.missing_skill > 0 and gap.skill not in op.skills:
         return "missing_skill"
     if gap.team_id not in op.team_ids:
