@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Team } from "../api/client";
+import { Alert, Button, Card, Input, Table, TCell, TH, THead, TRow } from "../components/ui";
 
 const DAYS: [string, string][] = [
   ["mon", "Lun"], ["tue", "Mar"], ["wed", "Mer"], ["thu", "Gio"],
@@ -48,42 +49,44 @@ export default function Teams() {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Team</h2>
-      {error && <div className="rounded border border-red-300 bg-red-50 text-red-800 px-3 py-2 text-xs">{error}</div>}
-      <div className="rounded border p-4 space-y-2 max-w-xl">
-        <input className="border rounded px-2 py-1 w-full" placeholder="Nome team"
+      {error && <Alert tone="danger">{error}</Alert>}
+      <Card className="max-w-xl space-y-3">
+        <Input placeholder="Nome team"
           value={name} onChange={(e) => setName(e.target.value)} />
         <div className="grid grid-cols-7 gap-1">
           {DAYS.map(([k, label]) => (
-            <label key={k} className="text-xs text-center">
+            <label key={k} className="text-center text-xs text-neutral-600">
               {label}
-              <input className="border rounded px-1 py-0.5 w-full" placeholder="7-21"
+              <Input className="px-1 py-0.5 text-center" placeholder="7-21"
                 value={hours[k]} onChange={(e) => setHours({ ...hours, [k]: e.target.value })} />
             </label>
           ))}
         </div>
-        <button className="rounded bg-blue-600 text-white px-3 py-1" onClick={save} disabled={!name}>
+        <Button onClick={save} disabled={!name}>
           {editingId ? "Aggiorna" : "Crea"}
-        </button>
-      </div>
-      <table className="w-full max-w-xl text-left">
-        <thead><tr className="border-b"><th>Nome</th><th>Orari</th><th /></tr></thead>
+        </Button>
+      </Card>
+      <Table className="max-w-xl">
+        <THead>
+          <TRow><TH>Nome</TH><TH>Orari</TH><TH /></TRow>
+        </THead>
         <tbody>
           {teams.map((t) => (
-            <tr key={t.id} className="border-b">
-              <td className="py-1">{t.name}</td>
-              <td className="text-xs">
+            <TRow key={t.id}>
+              <TCell>{t.name}</TCell>
+              <TCell className="text-xs">
                 {DAYS.filter(([k]) => t.service_hours[k]).map(([k, l]) =>
                   `${l} ${t.service_hours[k]![0]}-${t.service_hours[k]![1]}`).join(", ") || "—"}
-              </td>
-              <td className="text-right space-x-2">
-                <button className="text-blue-600" onClick={() => edit(t)}>Modifica</button>
-                <button className="text-red-600"
-                  onClick={() => { setError(null); api(`/teams/${t.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message)); }}>Elimina</button>
-              </td>
-            </tr>
+              </TCell>
+              <TCell className="text-right space-x-2">
+                <Button variant="ghost" size="sm" onClick={() => edit(t)}>Modifica</Button>
+                <Button variant="ghost" size="sm" className="text-danger-600 hover:bg-danger-50"
+                  onClick={() => { setError(null); api(`/teams/${t.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message)); }}>Elimina</Button>
+              </TCell>
+            </TRow>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

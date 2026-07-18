@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Absence, Operator } from "../api/client";
+import { Alert, Button, Card, Input, Select, Table, TCell, TH, THead, TRow } from "../components/ui";
 
 const TYPES: [string, string][] = [["vacation", "Ferie"], ["permit", "Permesso"], ["sick", "Malattia"]];
 const empty = { operator_id: 0, type: "vacation", start_date: "", end_date: "" };
@@ -29,41 +30,45 @@ export default function Absences() {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Assenze</h2>
-      {error && <div className="rounded border border-red-300 bg-red-50 text-red-800 px-3 py-2 text-xs">{error}</div>}
-      <div className="rounded border p-4 flex gap-2 items-end flex-wrap max-w-2xl">
-        <select className="border rounded px-2 py-1" value={form.operator_id}
-          onChange={(e) => setForm({ ...form, operator_id: Number(e.target.value) })}>
-          <option value={0}>Operatore…</option>
-          {operators.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-        </select>
-        <select className="border rounded px-2 py-1" value={form.type}
-          onChange={(e) => setForm({ ...form, type: e.target.value })}>
-          {TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
-        <input type="date" className="border rounded px-2 py-1" value={form.start_date}
-          onChange={(e) => setForm({ ...form, start_date: e.target.value })} />
-        <input type="date" className="border rounded px-2 py-1" value={form.end_date}
-          onChange={(e) => setForm({ ...form, end_date: e.target.value })} />
-        <button className="rounded bg-blue-600 text-white px-3 py-1" onClick={save}
-          disabled={!form.operator_id || !form.start_date || !form.end_date}>Aggiungi</button>
-      </div>
-      <table className="w-full max-w-2xl text-left">
-        <thead><tr className="border-b"><th>Operatore</th><th>Tipo</th><th>Dal</th><th>Al</th><th /></tr></thead>
+      {error && <Alert tone="danger">{error}</Alert>}
+      <Card className="max-w-2xl">
+        <div className="flex gap-2 items-end flex-wrap">
+          <Select className="w-40" value={form.operator_id}
+            onChange={(e) => setForm({ ...form, operator_id: Number(e.target.value) })}>
+            <option value={0}>Operatore…</option>
+            {operators.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </Select>
+          <Select className="w-36" value={form.type}
+            onChange={(e) => setForm({ ...form, type: e.target.value })}>
+            {TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </Select>
+          <Input type="date" className="w-40" value={form.start_date}
+            onChange={(e) => setForm({ ...form, start_date: e.target.value })} />
+          <Input type="date" className="w-40" value={form.end_date}
+            onChange={(e) => setForm({ ...form, end_date: e.target.value })} />
+          <Button onClick={save}
+            disabled={!form.operator_id || !form.start_date || !form.end_date}>Aggiungi</Button>
+        </div>
+      </Card>
+      <Table className="max-w-2xl">
+        <THead>
+          <TRow><TH>Operatore</TH><TH>Tipo</TH><TH>Dal</TH><TH>Al</TH><TH /></TRow>
+        </THead>
         <tbody>
           {absences.map((a) => (
-            <tr key={a.id} className="border-b">
-              <td className="py-1">{opName(a.operator_id)}</td>
-              <td>{typeLabel(a.type)}</td>
-              <td>{a.start_date}</td>
-              <td>{a.end_date}</td>
-              <td className="text-right">
-                <button className="text-red-600"
-                  onClick={() => { setError(null); api(`/absences/${a.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message)); }}>Elimina</button>
-              </td>
-            </tr>
+            <TRow key={a.id}>
+              <TCell>{opName(a.operator_id)}</TCell>
+              <TCell>{typeLabel(a.type)}</TCell>
+              <TCell>{a.start_date}</TCell>
+              <TCell>{a.end_date}</TCell>
+              <TCell className="text-right">
+                <Button variant="ghost" size="sm" className="text-danger-600 hover:bg-danger-50"
+                  onClick={() => { setError(null); api(`/absences/${a.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message)); }}>Elimina</Button>
+              </TCell>
+            </TRow>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

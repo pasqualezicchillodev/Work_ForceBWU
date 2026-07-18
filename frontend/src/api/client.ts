@@ -18,10 +18,10 @@ export interface Team {
 export interface Operator {
   id: number;
   name: string;
+  daily_hours: number;
   weekly_hours: number;
   max_days_per_week: number;
   overtime_allowed: boolean;
-  max_overtime_hours: number;
   skills: string[];
   team_ids: number[];
 }
@@ -62,6 +62,7 @@ export interface SoftAlert {
   kind: string;
   spread?: number;
   changes?: number;
+  excess?: number;
   counts?: { operator_id: number; name: string; count: number }[];
 }
 
@@ -94,6 +95,6 @@ export interface PlanDetail {
 }
 
 export interface ValidationResult {
-  violations: { code: string; operator_id: number; date: string; detail: string }[];
+  violations: { code: string; operator_id: number; date: string; detail: string; severity?: "error" | "warning" }[];
   gaps: { team_id: number; date: string; hour: number; missing: number; missing_skill: number; skill: string }[];
 }
