@@ -17,6 +17,7 @@ const SOFT_LABELS: Record<string, string> = {
   weekend_fairness: "Weekend distribuiti in modo non equo",
   evening_fairness: "Turni serali distribuiti in modo non equo",
   week_homogeneity: "Orari di inizio non uniformi nella settimana",
+  stability: "Orari instabili tra giorni consecutivi",
 };
 
 interface Props {
