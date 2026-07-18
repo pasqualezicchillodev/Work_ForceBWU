@@ -45,8 +45,9 @@ def db_assignments_as_data(db: Session, plan_id: int) -> list[AssignmentData]:
 
 def run_validation(db: Session, plan: Plan) -> dict:
     _, operators, absences, coverage = load_solver_inputs(db, plan)
+    rules = {**DEFAULT_RULES, **plan.rules}
     return validate_assignments(db_assignments_as_data(db, plan.id),
-                                operators, absences, coverage, plan.rules)
+                                operators, absences, coverage, rules)
 
 
 @router.post("", response_model=PlanOut)
@@ -84,16 +85,17 @@ def delete_plan(plan_id: int, db: Session = Depends(get_db)):
 @router.post("/{plan_id}/run")
 def run_plan(plan_id: int, db: Session = Depends(get_db)):
     plan = get_plan_or_404(db, plan_id)
+    rules = {**DEFAULT_RULES, **plan.rules}
     teams, operators, absences, coverage = load_solver_inputs(db, plan)
-    durations = sorted({o.daily_hours for o in operators}) or plan.rules["shift_durations"]
+    durations = sorted({o.daily_hours for o in operators}) or rules["shift_durations"]
     catalog = generate_catalog(teams, plan.start_date, plan.end_date, durations)
-    result = solve_plan(operators, absences, coverage, catalog, plan.rules)
+    result = solve_plan(operators, absences, coverage, catalog, rules)
     db.query(Assignment).filter_by(plan_id=plan.id).delete()
     for a in result.assignments:
         db.add(Assignment(plan_id=plan.id, operator_id=a.operator_id, team_id=a.team_id,
                           date=a.date, start_hour=a.start_hour, end_hour=a.end_hour))
-    plan.alerts = (diagnose_gaps(result.gaps, result.assignments, operators, absences, plan.rules)
-                   + soft_alerts(result.assignments, operators, result.soft_report, plan.rules))
+    plan.alerts = (diagnose_gaps(result.gaps, result.assignments, operators, absences, rules)
+                   + soft_alerts(result.assignments, operators, result.soft_report, rules))
     plan.soft_report = result.soft_report
     plan.status = "solved"
     db.commit()

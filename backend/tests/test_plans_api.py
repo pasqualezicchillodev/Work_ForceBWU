@@ -22,6 +22,27 @@ def test_create_plan_merges_default_rules(client):
     assert plan["rules"]["max_days_per_week"] == 5
 
 
+def test_run_plan_survives_mvp_era_rules_without_homogeneity_weight(client):
+    # MVP-era plans snapshotted rules before weight_week_homogeneity existed.
+    # Running such a plan must not KeyError/500 at the solver objective.
+    from app.db import get_db
+    from app.main import app
+    from app.models import Plan
+
+    team_id, op_id = seed(client)
+    plan = make_plan(client, team_id)
+
+    db = next(app.dependency_overrides[get_db]())
+    row = db.get(Plan, plan["id"])
+    row.rules = {k: v for k, v in row.rules.items() if k != "weight_week_homogeneity"}
+    db.commit()
+    db.close()
+
+    res = client.post(f"/api/plans/{plan['id']}/run")
+    assert res.status_code == 200
+    assert res.json()["assignments"] == 1
+
+
 def test_run_plan_generates_assignments(client):
     team_id, op_id = seed(client)
     plan = make_plan(client, team_id)

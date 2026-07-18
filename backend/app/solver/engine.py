@@ -217,7 +217,7 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
     model.Minimize(
         rules["weight_shortfall"] * total_slack
         + rules["weight_fairness"] * (weekend_spread + evening_spread)
-        + rules["weight_week_homogeneity"] * week_homogeneity_excess
+        + rules.get("weight_week_homogeneity", 3) * week_homogeneity_excess
         + extra_penalty * sum(x.values())
     )
 
