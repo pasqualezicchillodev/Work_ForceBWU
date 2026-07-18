@@ -79,11 +79,13 @@ export default function ChatPanel() {
     try {
       await api(`/assistant/actions/${action.id}/${ok ? "confirm" : "reject"}`, { method: "POST" });
       setPending((p) => p.filter((a) => a.id !== action.id));
+      const label = ACTION_LABELS[action.tool_name] ?? action.tool_name;
       setMessages((m) => [...m, { role: "assistant",
-        content: ok ? `✅ Eseguito: ${action.tool_name}` : `❌ Annullato: ${action.tool_name}` }]);
+        content: ok ? `✅ Eseguito: ${label}` : `❌ Annullato: ${label}` }]);
     } catch (e) {
+      const label = ACTION_LABELS[action.tool_name] ?? action.tool_name;
       setMessages((m) => [...m, { role: "assistant",
-        content: `⚠️ Errore su ${action.tool_name}: ${(e as Error).message}` }]);
+        content: `⚠️ Errore su ${label}: ${(e as Error).message}` }]);
     } finally {
       setResolving(null);
     }
