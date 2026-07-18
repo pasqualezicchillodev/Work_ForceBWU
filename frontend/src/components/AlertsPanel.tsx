@@ -1,4 +1,5 @@
 import { GapAlert, Operator, PlanAlert, SoftAlert } from "../api/client";
+import { Alert } from "./ui";
 
 export const REASON_LABELS: Record<string, string> = {
   missing_skill: "non ha la skill richiesta",
@@ -15,7 +16,7 @@ export const REASON_LABELS: Record<string, string> = {
 const SOFT_LABELS: Record<string, string> = {
   weekend_fairness: "Weekend distribuiti in modo non equo",
   evening_fairness: "Turni serali distribuiti in modo non equo",
-  stability: "Orari di inizio instabili tra giorni consecutivi",
+  week_homogeneity: "Orari di inizio non uniformi nella settimana",
 };
 
 interface Props {
@@ -28,17 +29,17 @@ export default function AlertsPanel({ alerts, onExplain }: Props) {
   const gaps = alerts.filter((a): a is GapAlert => a.type === "COVERAGE_GAP");
   const softs = alerts.filter((a): a is SoftAlert => a.type === "SOFT_VIOLATION");
   if (alerts.length === 0)
-    return <p className="text-gray-500">Nessun alert: coperture e vincoli rispettati. ✅</p>;
+    return <p className="text-neutral-500">Nessun alert: coperture e vincoli rispettati.</p>;
   return (
     <div className="space-y-3 max-w-2xl">
       {gaps.map((a, i) => (
-        <div key={`g${i}`} className="rounded border border-red-200 bg-red-50 p-3 space-y-1">
-          <div className="font-medium text-red-800">
+        <Alert key={`g${i}`} tone="danger" className="space-y-1">
+          <div className="font-medium">
             Buco copertura — {a.date} {a.hour}:00–{a.hour + 1}:00
             {a.missing > 0 && ` · mancano ${a.missing} operatori`}
             {a.missing_skill > 0 && ` · mancano ${a.missing_skill} bilingue (${a.skill})`}
           </div>
-          <ul className="text-xs text-gray-700 list-disc pl-4">
+          <ul className="text-xs list-disc pl-4">
             {a.reasons.map((r) => (
               <li key={r.operator_id}>
                 <b>{r.name}</b>: {REASON_LABELS[r.reason] ?? r.reason}
@@ -46,27 +47,32 @@ export default function AlertsPanel({ alerts, onExplain }: Props) {
             ))}
           </ul>
           {onExplain && (
-            <button className="text-xs text-blue-600" onClick={() => onExplain(a)}>
+            <button className="text-xs text-brand-700 underline" onClick={() => onExplain(a)}>
               Spiega con l'assistente →
             </button>
           )}
-        </div>
+        </Alert>
       ))}
       {softs.map((a, i) => (
-        <div key={`s${i}`} className="rounded border border-amber-300 bg-amber-50 p-3 space-y-1">
-          <div className="font-medium text-amber-800">
+        <Alert key={`s${i}`} tone="warning" className="space-y-1">
+          <div className="font-medium">
             Vincolo soft sacrificato — {SOFT_LABELS[a.kind] ?? a.kind}
             {a.spread !== undefined && ` (spread ${a.spread})`}
-            {a.changes !== undefined && ` (${a.changes} cambi orario)`}
+            {a.excess !== undefined && ` (eccesso ${a.excess})`}
           </div>
           {a.counts && (
-            <ul className="text-xs text-gray-700 list-disc pl-4">
+            <ul className="text-xs list-disc pl-4">
               {a.counts.map((c) => (
-                <li key={c.operator_id}><b>{c.name}</b>: {c.count} turni</li>
+                <li key={c.operator_id}>
+                  <b>{c.name}</b>:{" "}
+                  {c.distinct_starts !== undefined
+                    ? `${c.distinct_starts} orari diversi`
+                    : `${c.count} turni`}
+                </li>
               ))}
             </ul>
           )}
-        </div>
+        </Alert>
       ))}
     </div>
   );

@@ -63,7 +63,7 @@ export interface SoftAlert {
   spread?: number;
   changes?: number;
   excess?: number;
-  counts?: { operator_id: number; name: string; count: number }[];
+  counts?: { operator_id: number; name: string; count?: number; distinct_starts?: number }[];
 }
 
 export type PlanAlert = GapAlert | SoftAlert;
