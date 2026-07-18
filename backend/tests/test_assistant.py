@@ -37,7 +37,7 @@ def test_write_tool_needs_confirmation(client, monkeypatch):
     team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
     monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
         {"text": None, "tool_calls": [{"id": "t1", "name": "create_operator", "input": {
-            "name": "Maria", "weekly_hours": 40, "skills": ["english"], "team_ids": [team_id]}}]},
+            "name": "Maria", "daily_hours": 8, "skills": ["english"], "team_ids": [team_id]}}]},
         {"text": "Ho preparato l'inserimento di Maria: conferma per procedere.", "tool_calls": []},
     ]))
     res = client.post("/api/assistant/chat",
@@ -89,7 +89,7 @@ def test_reject_action(client, monkeypatch):
     team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
     monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
         {"text": None, "tool_calls": [{"id": "t1", "name": "create_operator", "input": {
-            "name": "Maria", "weekly_hours": 40, "skills": [], "team_ids": [team_id]}}]},
+            "name": "Maria", "daily_hours": 8, "skills": [], "team_ids": [team_id]}}]},
         {"text": "In attesa di conferma.", "tool_calls": []},
     ]))
     res = client.post("/api/assistant/chat",
@@ -98,3 +98,40 @@ def test_reject_action(client, monkeypatch):
     client.post(f"/api/assistant/actions/{action_id}/reject")
     assert client.get("/api/operators").json() == []
     assert client.post(f"/api/assistant/actions/{action_id}/confirm").status_code == 409
+
+
+def test_list_plans_hides_internal_config(client, monkeypatch):
+    client.put("/api/settings/assistant", json={
+        "provider": "anthropic", "api_key": "k", "base_url": "", "model": ""})
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    client.post("/api/plans", json={"name": "P1", "team_ids": [team_id],
+                "start_date": "2026-08-03", "end_date": "2026-08-03"})
+    captured = {}
+    async def fake_chat(settings, messages, tools):
+        # cattura il tool-result che verrebbe rimandato al modello
+        for m in messages:
+            if m.get("role") == "tool":
+                captured["content"] = m["content"]
+        if "content" not in captured:
+            return {"text": None, "tool_calls": [{"id": "t1", "name": "list_plans", "input": {}}]}
+        return {"text": "ok", "tool_calls": []}
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+    client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "che piani?"}]})
+    blob = captured["content"]
+    for banned in ["weight_shortfall", "weight_fairness", "soft_report",
+                   "weekend_spread", "solver_timeout", "rules"]:
+        assert banned not in blob
+
+
+def test_sanitize_alerts_translates_reason_codes():
+    import json as _json
+    from app.assistant.tools import sanitize_alerts
+    alerts = [{"type": "COVERAGE_GAP", "team_id": 1, "date": "2026-08-03",
+               "hour": 9, "missing": 1, "missing_skill": 0, "skill": "english",
+               "reasons": [{"operator_id": 1, "name": "Anna", "reason": "available_tradeoff"}]},
+              {"type": "SOFT_VIOLATION", "kind": "week_homogeneity", "excess": 1}]
+    out = sanitize_alerts(alerts)
+    dumped = _json.dumps(out, ensure_ascii=False)
+    assert "available_tradeoff" not in dumped
+    assert "week_homogeneity" not in dumped
+    assert out[0]["reasons"][0]["motivo"]  # frase italiana presente

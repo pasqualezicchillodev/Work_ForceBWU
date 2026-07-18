@@ -1,11 +1,46 @@
 from datetime import date as Date
 
 from app.models import Absence, Operator, Plan, Team
-from app.schemas import (AbsenceOut, CoverageIn, OperatorIn, OperatorOut, PlanOut, TeamOut)
+from app.schemas import (AbsenceOut, CoverageIn, OperatorIn, OperatorOut, TeamOut)
 
 
 def _obj(props: dict, required: list[str] | None = None) -> dict:
     return {"type": "object", "properties": props, "required": required or []}
+
+
+REASON_IT = {
+    "missing_skill": "non ha la competenza richiesta",
+    "not_eligible": "non è abilitato su questo team",
+    "absent": "è assente (ferie/permesso/malattia)",
+    "already_covering": "sta già coprendo questa fascia",
+    "assigned_other_team": "è su un altro team nella stessa fascia",
+    "already_assigned_today": "ha già un turno in un'altra fascia oggi",
+    "week_days_limit": "ha già raggiunto il massimo di giorni settimanali",
+    "available_tradeoff": "era disponibile ma è stato preferito un altro assetto complessivo",
+}
+SOFT_KIND_IT = {
+    "weekend_fairness": "Distribuzione dei weekend poco equilibrata",
+    "evening_fairness": "Distribuzione dei turni serali poco equilibrata",
+    "week_homogeneity": "Alcuni operatori hanno orari di inizio diversi nella stessa settimana",
+}
+
+
+def sanitize_alerts(alerts: list) -> list:
+    out = []
+    for a in alerts:
+        if a.get("type") == "COVERAGE_GAP":
+            out.append({
+                "tipo": "buco_copertura", "data": a["date"], "ora": a["hour"],
+                "mancanti": a["missing"], "mancanti_con_competenza": a.get("missing_skill", 0),
+                "competenza": a.get("skill"),
+                "reasons": [{"operator_id": r["operator_id"], "nome": r["name"],
+                             "motivo": REASON_IT.get(r["reason"], "non disponibile per questa fascia")}
+                            for r in a.get("reasons", [])],
+            })
+        elif a.get("type") == "SOFT_VIOLATION":
+            out.append({"tipo": "avviso_qualita",
+                        "descrizione": SOFT_KIND_IT.get(a.get("kind"), "assetto migliorabile")})
+    return out
 
 
 TOOLS = [
@@ -22,12 +57,13 @@ TOOLS = [
      "parameters": _obj({"plan_id": {"type": "integer"}}, ["plan_id"]), "write": False},
     {"name": "create_operator", "description": "Crea un operatore.",
      "parameters": _obj({
-         "name": {"type": "string"}, "weekly_hours": {"type": "integer"},
-         "max_days_per_week": {"type": "integer"}, "overtime_allowed": {"type": "boolean"},
-         "max_overtime_hours": {"type": "integer"},
+         "name": {"type": "string"},
+         "daily_hours": {"type": "integer", "enum": [4, 6, 8]},
+         "max_days_per_week": {"type": "integer"},
+         "overtime_allowed": {"type": "boolean"},
          "skills": {"type": "array", "items": {"type": "string"}},
          "team_ids": {"type": "array", "items": {"type": "integer"}}},
-         ["name", "weekly_hours", "team_ids"]), "write": True},
+         ["name", "daily_hours", "team_ids"]), "write": True},
     {"name": "create_absence", "description": "Registra ferie/permesso/malattia per un operatore.",
      "parameters": _obj({
          "operator_id": {"type": "integer"},
@@ -61,11 +97,12 @@ def execute_read(name: str, args: dict, db):
     if name == "list_absences":
         return [AbsenceOut.model_validate(a).model_dump() for a in db.query(Absence).all()]
     if name == "list_plans":
-        return [{**PlanOut.model_validate(p).model_dump(exclude={"alerts"}),
-                 "alert_count": len(p.alerts)} for p in db.query(Plan).all()]
+        return [{"id": p.id, "nome": p.name, "stato": p.status,
+                 "dal": p.start_date.isoformat(), "al": p.end_date.isoformat(),
+                 "n_alert": len(p.alerts)} for p in db.query(Plan).all()]
     if name == "get_plan_alerts":
         plan = db.get(Plan, args["plan_id"])
-        return plan.alerts if plan else {"error": "piano non trovato"}
+        return sanitize_alerts(plan.alerts) if plan else {"error": "piano non trovato"}
     return {"error": f"tool sconosciuto: {name}"}
 
 
