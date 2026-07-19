@@ -4,6 +4,8 @@ from datetime import date as Date, timedelta
 
 from ortools.sat.python import cp_model
 
+from app.solver.catalog import worked_hours
+
 
 @dataclass(frozen=True)
 class OperatorData:
@@ -42,6 +44,7 @@ class AssignmentData:
     date: Date
     start_hour: int
     end_hour: int
+    break_hour: int | None = None
 
 
 @dataclass(frozen=True)
@@ -86,7 +89,7 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
         for i, s in enumerate(catalog):
             if s.team_id not in op.team_ids:
                 continue
-            if (s.end_hour - s.start_hour) != op.daily_hours:
+            if worked_hours(s) != op.daily_hours:
                 continue
             if is_absent(op.id, s.date, s.start_hour, s.end_hour, absences):
                 continue
@@ -139,7 +142,8 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
             has_skill = c.skill in op.skills
             for i, v in op_slot_vars(op.id, c.date):
                 s = catalog[i]
-                if s.team_id == c.team_id and s.start_hour <= c.hour < s.end_hour:
+                if (s.team_id == c.team_id and s.start_hour <= c.hour < s.end_hour
+                        and c.hour != s.break_hour):
                     covering.append(v)
                     if has_skill:
                         covering_skilled.append(v)
@@ -231,7 +235,7 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
 
     assignments = sorted(
         (AssignmentData(op_id, catalog[i].team_id, catalog[i].date,
-                        catalog[i].start_hour, catalog[i].end_hour)
+                        catalog[i].start_hour, catalog[i].end_hour, catalog[i].break_hour)
          for (op_id, i), v in x.items() if solver.Value(v) == 1),
         key=lambda a: (a.date, a.team_id, a.start_hour, a.operator_id),
     )

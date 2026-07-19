@@ -1,7 +1,8 @@
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 from app.rules import DEFAULT_RULES
-from app.solver.catalog import ShiftSlot
+from app.solver.catalog import ShiftSlot, generate_catalog
 from app.solver.engine import AbsenceData, CoverageData, OperatorData, solve_plan
 
 MON = date(2026, 8, 3)  # lunedì
@@ -115,3 +116,34 @@ def test_no_spurious_evening_assignments():
     ops = [op(1), op(2, name="Luca")]
     r = solve_plan(ops, [], [cov(MON, hour=20)], [slot(MON, start=14, end=22)], DEFAULT_RULES)
     assert len(r.assignments) == 1
+
+
+def _team8():
+    return SimpleNamespace(id=1, service_hours={"mon": [8, 20]})
+
+
+def test_eight_hour_operator_covers_eight_of_nine_hours():
+    catalog = generate_catalog([_team8()], MON, MON, [8])
+    # copertura richiesta ore 8..16 (9 fasce), 1 operatore da 8h
+    coverage = [cov(MON, hour=h) for h in range(8, 17)]
+    r = solve_plan([op(daily_hours=8)], [], coverage, catalog, DEFAULT_RULES)
+    assert len(r.assignments) == 1
+    a = r.assignments[0]
+    assert a.end_hour - a.start_hour == 9
+    assert a.break_hour is not None
+    # copre 8 fasce su 9: esattamente 1 buco (l'ora di pausa)
+    assert len(r.gaps) == 1
+    assert r.gaps[0].hour == a.break_hour
+
+
+def test_two_eight_hour_operators_stagger_breaks_to_cover_lunch():
+    # richiesta 1 operatore per fascia 8..16; con 2 operatori da 8h le pause
+    # devono scaglionarsi per non lasciare buchi
+    catalog = generate_catalog([_team8()], MON, MON, [8])
+    coverage = [cov(MON, hour=h, required=1) for h in range(8, 17)]
+    ops = [op(1, daily_hours=8), op(2, name="Bo", daily_hours=8)]
+    r = solve_plan(ops, [], coverage, catalog, DEFAULT_RULES)
+    assert len(r.assignments) == 2
+    breaks = {a.break_hour for a in r.assignments}
+    assert len(breaks) == 2          # pause a ore diverse
+    assert r.gaps == []              # nessun buco: le pause si coprono a vicenda
