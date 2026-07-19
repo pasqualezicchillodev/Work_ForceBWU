@@ -17,6 +17,7 @@ export default function Operators() {
   const [form, setForm] = useState(empty);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [importResult, setImportResult] = useState<{ imported: number; errors: string[] } | null>(null);
 
   const load = () => api<Operator[]>("/operators").then(setOperators);
   useEffect(() => { load(); api<Team[]>("/teams").then(setTeams); }, []);
@@ -52,9 +53,36 @@ export default function Operators() {
     setForm((f) => ({ ...f, team_ids: f.team_ids.includes(id)
       ? f.team_ids.filter((t) => t !== id) : [...f.team_ids, id] }));
 
+  const importCsv = async (file: File) => {
+    setError(null); setImportResult(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("http://localhost:8000/api/operators/import", { method: "POST", body: fd });
+      if (!res.ok) throw new Error(await res.text());
+      setImportResult(await res.json());
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Operatori</h2>
+      <div className="flex gap-4 items-center">
+        <label className="inline-flex items-center justify-center rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2">
+          Importa CSV operatori
+          <input type="file" accept=".csv" className="hidden"
+            onChange={(e) => { if (e.target.files) { importCsv(e.target.files[0]); e.target.value = ""; } }} />
+        </label>
+        {importResult && (
+          <span className="text-xs text-neutral-600">
+            Importate {importResult.imported} righe
+            {importResult.errors.length > 0 && ` — errori: ${importResult.errors.join("; ")}`}
+          </span>
+        )}
+      </div>
       {error && <Alert tone="danger">{error}</Alert>}
       <Card className="max-w-xl">
         <div className="space-y-3">
