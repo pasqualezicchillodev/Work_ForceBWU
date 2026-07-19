@@ -90,11 +90,14 @@ class AssignmentIn(BaseModel):
     date: date
     start_hour: int = Field(ge=0, le=23)
     end_hour: int = Field(ge=1, le=24)
+    break_hour: int | None = Field(default=None, ge=0, le=23)
 
     @model_validator(mode="after")
     def _check_hours(self):
         if self.end_hour <= self.start_hour:
             raise ValueError("end_hour deve essere > start_hour")
+        if self.break_hour is not None and not (self.start_hour < self.break_hour < self.end_hour):
+            raise ValueError("break_hour deve stare tra start_hour ed end_hour")
         return self
 
 

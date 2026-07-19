@@ -39,7 +39,7 @@ def load_solver_inputs(db: Session, plan: Plan):
 
 
 def db_assignments_as_data(db: Session, plan_id: int) -> list[AssignmentData]:
-    return [AssignmentData(a.operator_id, a.team_id, a.date, a.start_hour, a.end_hour)
+    return [AssignmentData(a.operator_id, a.team_id, a.date, a.start_hour, a.end_hour, a.break_hour)
             for a in db.query(Assignment).filter_by(plan_id=plan_id).all()]
 
 
@@ -93,7 +93,8 @@ def run_plan(plan_id: int, db: Session = Depends(get_db)):
     db.query(Assignment).filter_by(plan_id=plan.id).delete()
     for a in result.assignments:
         db.add(Assignment(plan_id=plan.id, operator_id=a.operator_id, team_id=a.team_id,
-                          date=a.date, start_hour=a.start_hour, end_hour=a.end_hour))
+                          date=a.date, start_hour=a.start_hour, end_hour=a.end_hour,
+                          break_hour=a.break_hour))
     plan.alerts = (diagnose_gaps(result.gaps, result.assignments, operators, absences, rules)
                    + soft_alerts(result.assignments, operators, result.soft_report, rules))
     plan.soft_report = result.soft_report

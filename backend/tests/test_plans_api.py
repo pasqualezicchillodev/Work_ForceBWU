@@ -1,6 +1,6 @@
 def seed(client):
     team_id = client.post("/api/teams", json={
-        "name": "Support", "service_hours": {"mon": [9, 17]}}).json()["id"]
+        "name": "Support", "service_hours": {"mon": [9, 18]}}).json()["id"]
     op_id = client.post("/api/operators", json={
         "name": "Anna", "daily_hours": 8, "skills": ["english"],
         "team_ids": [team_id]}).json()["id"]
@@ -93,3 +93,21 @@ def test_delete_plan(client):
     plan = make_plan(client, team_id)
     assert client.delete(f"/api/plans/{plan['id']}").status_code == 204
     assert client.get("/api/plans").json() == []
+
+
+def test_run_plan_stores_break_hour_for_eight_hour_shift(client):
+    team_id = client.post("/api/teams", json={
+        "name": "T8", "service_hours": {"mon": [8, 20]}}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Otto", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+    for h in range(8, 16):
+        client.post("/api/coverage", json={"team_id": team_id, "date": "2026-08-03",
+                                            "hour": h, "required": 1})
+    plan = client.post("/api/plans", json={"name": "P8", "team_ids": [team_id],
+        "start_date": "2026-08-03", "end_date": "2026-08-03"}).json()
+    client.post(f"/api/plans/{plan['id']}/run")
+    detail = client.get(f"/api/plans/{plan['id']}").json()
+    a = detail["assignments"][0]
+    assert a["end_hour"] - a["start_hour"] == 9
+    assert a["break_hour"] is not None
+    assert a["start_hour"] < a["break_hour"] < a["end_hour"]

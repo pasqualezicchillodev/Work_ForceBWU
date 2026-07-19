@@ -70,6 +70,7 @@ class Assignment(Base):
     date: Mapped[date]
     start_hour: Mapped[int]
     end_hour: Mapped[int]
+    break_hour: Mapped[int | None] = mapped_column(nullable=True)
 
 
 class Setting(Base):
