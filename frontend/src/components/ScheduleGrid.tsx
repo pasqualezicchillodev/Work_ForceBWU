@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Assignment, Operator, PlanDetail, Team, ValidationResult } from "../api/client";
 import { Alert, Button, Card, Input, Select } from "./ui";
-import { formatDate, formatDateShort, formatHour } from "../lib/format";
+import { formatDate, formatDateShort } from "../lib/format";
 
 function datesOf(plan: PlanDetail["plan"]): string[] {
   const out: string[] = [];
@@ -127,7 +127,7 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
         <Alert tone="warning" className="text-xs space-y-1">
           <div className="font-semibold">Buchi di copertura</div>
           {validation.gaps.map((g, i) => (
-            <div key={i}>{formatDate(g.date)} {formatHour(g.hour)} {teamName(g.team_id)} — mancano {g.missing}
+            <div key={i}>{formatDate(g.date)} {g.hour}:00 {teamName(g.team_id)} — mancano {g.missing}
               {g.missing_skill > 0 && `, ${g.missing_skill} bilingue`}</div>
           ))}
         </Alert>
@@ -153,7 +153,7 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
                       <td key={d} className={`border border-neutral-200 px-1 py-1 cursor-pointer text-center min-w-16 whitespace-nowrap transition-colors
                           ${a ? teamTint(a.team_id) : "text-neutral-400 hover:bg-neutral-100"}`}
                         onClick={() => openEditor(op.id, d)}>
-                        {a ? `${formatHour(a.start_hour)}–${formatHour(a.end_hour)}${a.break_hour != null ? ` · pausa ${formatHour(a.break_hour)}` : ""} ${teamName(a.team_id)}` : ""}
+                        {a ? `${a.start_hour}-${a.end_hour}${a.break_hour != null ? ` (☕${a.break_hour})` : ""} ${teamName(a.team_id)}` : ""}
                       </td>
                     );
                   })}

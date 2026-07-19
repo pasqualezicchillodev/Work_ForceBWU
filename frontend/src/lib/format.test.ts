@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDateShort, formatHour } from "./format";
+import { formatDate, formatDateShort, formatDayMonth } from "./format";
 
 describe("formatDate", () => {
   it("converte ISO in GG-MM-AAAA", () => {
@@ -13,10 +13,11 @@ describe("formatDateShort", () => {
   });
 });
 
-describe("formatHour", () => {
-  it("zero-pad e suffisso :00", () => {
-    expect(formatHour(9)).toBe("09:00");
-    expect(formatHour(18)).toBe("18:00");
-    expect(formatHour(0)).toBe("00:00");
+describe("formatDayMonth", () => {
+  it("converte ISO in mese abbreviato + giorno senza zero-pad", () => {
+    expect(formatDayMonth("2026-07-23")).toBe("Lug 23");
+    expect(formatDayMonth("2026-08-02")).toBe("Ago 2");
+    expect(formatDayMonth("2026-01-31")).toBe("Gen 31");
+    expect(formatDayMonth("2026-12-01")).toBe("Dic 1");
   });
 });

@@ -5,7 +5,7 @@ import ScheduleGrid from "../components/ScheduleGrid";
 import AlertsPanel from "../components/AlertsPanel";
 import CoverageHeatmap from "../components/CoverageHeatmap";
 import { Alert, Badge, Button } from "../components/ui";
-import { formatDate, formatHour } from "../lib/format";
+import { formatDate, formatDayMonth } from "../lib/format";
 
 type Tab = "grid" | "heatmap" | "alerts";
 
@@ -53,7 +53,7 @@ export default function PlanDetailPage() {
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex items-center gap-4">
         <h2 className="text-lg font-semibold text-neutral-900">{plan.name}</h2>
-        <span className="text-neutral-500">{formatDate(plan.start_date)} → {formatDate(plan.end_date)}</span>
+        <span className="text-neutral-500">{formatDayMonth(plan.start_date)} → {formatDayMonth(plan.end_date)}</span>
         <Button onClick={run} disabled={running}>
           {running ? "Generazione…" : "Genera turni"}
         </Button>
@@ -79,7 +79,7 @@ export default function PlanDetailPage() {
       {tab === "alerts" && (
         <AlertsPanel alerts={plan.alerts} operators={operators}
           onExplain={(a) => window.dispatchEvent(new CustomEvent("chat-prefill", {
-            detail: `Spiega il buco di copertura del ${formatDate(a.date)} alle ${formatHour(a.hour)} nel piano ${plan.id} e proponi una soluzione.` }))} />
+            detail: `Spiega il buco di copertura del ${formatDate(a.date)} alle ${a.hour}:00 nel piano ${plan.id} e proponi una soluzione.` }))} />
       )}
     </div>
   );

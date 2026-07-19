@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, Plan, Team } from "../api/client";
 import { Alert, Badge, Button, Card, Checkbox, Input, Table, TCell, TH, THead, TRow } from "../components/ui";
-import { formatDate } from "../lib/format";
+import { formatDayMonth } from "../lib/format";
 
 const empty = { name: "", team_ids: [] as number[], start_date: "", end_date: "" };
 
@@ -79,7 +79,7 @@ export default function Dashboard() {
           {plans.map((p) => (
             <TRow key={p.id}>
               <TCell><Link className="text-brand-600" to={`/plans/${p.id}`}>{p.name}</Link></TCell>
-              <TCell>{formatDate(p.start_date)} → {formatDate(p.end_date)}</TCell>
+              <TCell>{formatDayMonth(p.start_date)} → {formatDayMonth(p.end_date)}</TCell>
               <TCell><Badge tone={p.status === "solved" ? "success" : "neutral"}>
                 {p.status === "solved" ? "Generato" : "Bozza"}
               </Badge></TCell>

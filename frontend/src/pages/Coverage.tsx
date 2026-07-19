@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Coverage, Team } from "../api/client";
 import { Alert, Button, Card, Checkbox, Input, Select, Table, TCell, TH, THead, TRow } from "../components/ui";
-import { formatDate, formatHour } from "../lib/format";
+import { formatDate } from "../lib/format";
 
 const DAYS: [number, string][] = [[0, "Lun"], [1, "Mar"], [2, "Mer"], [3, "Gio"],
   [4, "Ven"], [5, "Sab"], [6, "Dom"]];
@@ -144,7 +144,7 @@ export default function CoveragePage() {
               {rows.map((r) => (
                 <TRow key={r.id}>
                   <TCell>{formatDate(r.date)}</TCell>
-                  <TCell>{formatHour(r.hour)}–{formatHour(r.hour + 1)}</TCell>
+                  <TCell>{r.hour}:00–{r.hour + 1}:00</TCell>
                   <TCell>{r.required}</TCell>
                   <TCell>{r.required_skill}</TCell>
                   <TCell className="text-right">
