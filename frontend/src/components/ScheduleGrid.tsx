@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Assignment, Operator, PlanDetail, Team, ValidationResult } from "../api/client";
 import { Alert, Button, Card, Input, Select } from "./ui";
+import { formatDate, formatDateShort, formatHour } from "../lib/format";
 
 function datesOf(plan: PlanDetail["plan"]): string[] {
   const out: string[] = [];
@@ -110,7 +111,7 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
         <Alert tone="danger" className="text-xs space-y-1">
           <div className="font-semibold">Violazioni</div>
           {errors.map((v, i) => (
-            <div key={i}>{v.date} — {v.code}: {v.detail}</div>
+            <div key={i}>{formatDate(v.date)} — {v.code}: {v.detail}</div>
           ))}
         </Alert>
       )}
@@ -118,7 +119,7 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
         <Alert tone="warning" className="text-xs space-y-1">
           <div className="font-semibold">Straordinari da confermare</div>
           {warnings.map((v, i) => (
-            <div key={i}>{v.date} — {v.code}: {v.detail}</div>
+            <div key={i}>{formatDate(v.date)} — {v.code}: {v.detail}</div>
           ))}
         </Alert>
       )}
@@ -126,7 +127,7 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
         <Alert tone="warning" className="text-xs space-y-1">
           <div className="font-semibold">Buchi di copertura</div>
           {validation.gaps.map((g, i) => (
-            <div key={i}>{g.date} {g.hour}:00 {teamName(g.team_id)} — mancano {g.missing}
+            <div key={i}>{formatDate(g.date)} {formatHour(g.hour)} {teamName(g.team_id)} — mancano {g.missing}
               {g.missing_skill > 0 && `, ${g.missing_skill} bilingue`}</div>
           ))}
         </Alert>
@@ -138,7 +139,7 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
               <tr>
                 <th className="border border-neutral-200 bg-neutral-50 px-2 py-1.5 text-left font-medium text-neutral-500 sticky left-0 z-10">Operatore</th>
                 {dates.map((d) => (
-                  <th key={d} className="border border-neutral-200 bg-neutral-50 px-2 py-1.5 font-medium text-neutral-500">{d.slice(5)}</th>
+                  <th key={d} className="border border-neutral-200 bg-neutral-50 px-2 py-1.5 font-medium text-neutral-500">{formatDateShort(d)}</th>
                 ))}
               </tr>
             </thead>
@@ -152,7 +153,7 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
                       <td key={d} className={`border border-neutral-200 px-1 py-1 cursor-pointer text-center min-w-16 whitespace-nowrap transition-colors
                           ${a ? teamTint(a.team_id) : "text-neutral-400 hover:bg-neutral-100"}`}
                         onClick={() => openEditor(op.id, d)}>
-                        {a ? `${a.start_hour}–${a.end_hour}${a.break_hour != null ? ` · pausa ${a.break_hour}` : ""} ${teamName(a.team_id)}` : ""}
+                        {a ? `${formatHour(a.start_hour)}–${formatHour(a.end_hour)}${a.break_hour != null ? ` · pausa ${formatHour(a.break_hour)}` : ""} ${teamName(a.team_id)}` : ""}
                       </td>
                     );
                   })}
@@ -163,7 +164,7 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
         </div>
       </Card>
       {editing && (
-        <Card title={`${planOps.find((o) => o.id === editing.opId)?.name ?? ""} — ${editing.date}`}>
+        <Card title={`${planOps.find((o) => o.id === editing.opId)?.name ?? ""} — ${formatDate(editing.date)}`}>
           <div className="flex gap-3 items-end flex-wrap">
             <label className="w-40 text-xs text-neutral-600">Team
               <Select className="mt-1" value={draft.team_id}

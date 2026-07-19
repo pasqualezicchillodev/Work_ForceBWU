@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Absence, Operator } from "../api/client";
 import { Alert, Button, Card, Input, Select, Table, TCell, TH, THead, TRow } from "../components/ui";
+import { formatDate } from "../lib/format";
 
 const TYPES: [string, string][] = [["vacation", "Ferie"], ["permit", "Permesso"], ["sick", "Malattia"]];
 const empty = { operator_id: 0, type: "vacation", start_date: "", end_date: "" };
@@ -67,8 +68,8 @@ export default function Absences() {
             <TRow key={a.id}>
               <TCell>{opName(a.operator_id)}</TCell>
               <TCell>{typeLabel(a.type)}</TCell>
-              <TCell>{a.start_date}</TCell>
-              <TCell>{a.end_date}</TCell>
+              <TCell>{formatDate(a.start_date)}</TCell>
+              <TCell>{formatDate(a.end_date)}</TCell>
               <TCell className="text-right">
                 <Button variant="ghost" size="sm" className="text-danger-600 hover:bg-danger-50"
                   onClick={() => { setError(null); api(`/absences/${a.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message)); }}>Elimina</Button>

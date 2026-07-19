@@ -1,6 +1,7 @@
 import { Coverage, PlanDetail, Team } from "../api/client";
 import { coverageClass } from "../lib/heatmap";
 import { Card } from "./ui";
+import { formatDateShort, formatHour } from "../lib/format";
 
 interface Props {
   detail: PlanDetail;
@@ -47,13 +48,13 @@ export default function CoverageHeatmap({ detail, coverage, teams }: Props) {
                 <thead>
                   <tr>
                     <th className="border border-neutral-200 px-1 bg-neutral-50">Ora</th>
-                    {dates.map((d) => <th key={d} className="border border-neutral-200 px-1 bg-neutral-50">{d.slice(5)}</th>)}
+                    {dates.map((d) => <th key={d} className="border border-neutral-200 px-1 bg-neutral-50">{formatDateShort(d)}</th>)}
                   </tr>
                 </thead>
                 <tbody>
                   {hours.map((h) => (
                     <tr key={h}>
-                      <td className="border border-neutral-200 px-1 font-medium">{h}:00</td>
+                      <td className="border border-neutral-200 px-1 font-medium">{formatHour(h)}</td>
                       {dates.map((d) => {
                         const r = req(d, h);
                         const p = planned(teamId, d, h);

@@ -1,5 +1,6 @@
 import { GapAlert, Operator, PlanAlert, SoftAlert } from "../api/client";
 import { Alert } from "./ui";
+import { formatDate, formatHour } from "../lib/format";
 
 export const REASON_LABELS: Record<string, string> = {
   missing_skill: "non ha la skill richiesta",
@@ -36,7 +37,7 @@ export default function AlertsPanel({ alerts, onExplain }: Props) {
       {gaps.map((a, i) => (
         <Alert key={`g${i}`} tone="danger" className="space-y-1">
           <div className="font-medium">
-            Buco copertura — {a.date} {a.hour}:00–{a.hour + 1}:00
+            Buco copertura — {formatDate(a.date)} {formatHour(a.hour)}–{formatHour(a.hour + 1)}
             {a.missing > 0 && ` · mancano ${a.missing} operatori`}
             {a.missing_skill > 0 && ` · mancano ${a.missing_skill} bilingue (${a.skill})`}
           </div>
