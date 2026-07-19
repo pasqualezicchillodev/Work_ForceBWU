@@ -21,7 +21,8 @@ export default function CoverageHeatmap({ detail, coverage, teams }: Props) {
 
   const planned = (teamId: number, date: string, hour: number) =>
     detail.assignments.filter((a) =>
-      a.team_id === teamId && a.date === date && a.start_hour <= hour && hour < a.end_hour).length;
+      a.team_id === teamId && a.date === date && a.start_hour <= hour && hour < a.end_hour
+      && a.break_hour !== hour).length;
 
   return (
     <div className="space-y-4">

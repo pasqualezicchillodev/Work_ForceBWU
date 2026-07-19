@@ -87,6 +87,7 @@ export interface Assignment {
   date: string;
   start_hour: number;
   end_hour: number;
+  break_hour?: number | null;
 }
 
 export interface PlanDetail {

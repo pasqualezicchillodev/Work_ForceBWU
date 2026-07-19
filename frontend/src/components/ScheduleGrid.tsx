@@ -33,7 +33,7 @@ interface Props {
 export default function ScheduleGrid({ detail, teams, operators, onChanged }: Props) {
   const [assignments, setAssignments] = useState<Assignment[]>(detail.assignments);
   const [editing, setEditing] = useState<{ opId: number; date: string } | null>(null);
-  const [draft, setDraft] = useState({ team_id: 0, start_hour: 9, duration: 8 });
+  const [draft, setDraft] = useState({ team_id: 0, start_hour: 9, duration: 8, break_offset: 4 });
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,8 +58,9 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
     // 4/6/8 override stays possible; validation flags duration_mismatch).
     const op = planOps.find((o) => o.id === opId);
     setDraft(cur
-      ? { team_id: cur.team_id, start_hour: cur.start_hour, duration: cur.end_hour - cur.start_hour }
-      : { team_id: detail.plan.team_ids[0], start_hour: 9, duration: op?.daily_hours ?? 8 });
+      ? { team_id: cur.team_id, start_hour: cur.start_hour, duration: cur.end_hour - cur.start_hour,
+          break_offset: cur.break_hour != null ? cur.break_hour - cur.start_hour : 4 }
+      : { team_id: detail.plan.team_ids[0], start_hour: 9, duration: op?.daily_hours ?? 8, break_offset: 4 });
     setEditing({ opId, date });
   };
 
@@ -67,17 +68,20 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
     if (!editing) return;
     const rest = assignments.filter(
       (a) => !(a.operator_id === editing.opId && a.date === editing.date));
+    const hasBreak = draft.duration === 8;
+    const end_hour = draft.start_hour + draft.duration + (hasBreak ? 1 : 0);
+    const break_hour = hasBreak ? draft.start_hour + draft.break_offset : null;
     setAssignments(remove ? rest : [...rest, {
       operator_id: editing.opId, team_id: draft.team_id, date: editing.date,
-      start_hour: draft.start_hour, end_hour: draft.start_hour + draft.duration }]);
+      start_hour: draft.start_hour, end_hour, break_hour }]);
     setEditing(null);
     setDirty(true);
   };
 
   const save = async () => {
     setError(null);
-    const body = assignments.map(({ operator_id, team_id, date, start_hour, end_hour }) =>
-      ({ operator_id, team_id, date, start_hour, end_hour }));
+    const body = assignments.map(({ operator_id, team_id, date, start_hour, end_hour, break_hour }) =>
+      ({ operator_id, team_id, date, start_hour, end_hour, break_hour: break_hour ?? null }));
     try {
       const res = await api<ValidationResult>(`/plans/${detail.plan.id}/assignments`,
         { method: "PUT", body: JSON.stringify(body) });
@@ -148,7 +152,7 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
                       <td key={d} className={`border border-neutral-200 px-1 py-1 cursor-pointer text-center min-w-16 whitespace-nowrap transition-colors
                           ${a ? teamTint(a.team_id) : "text-neutral-400 hover:bg-neutral-100"}`}
                         onClick={() => openEditor(op.id, d)}>
-                        {a ? `${a.start_hour}–${a.end_hour} ${teamName(a.team_id)}` : ""}
+                        {a ? `${a.start_hour}–${a.end_hour}${a.break_hour != null ? ` · pausa ${a.break_hour}` : ""} ${teamName(a.team_id)}` : ""}
                       </td>
                     );
                   })}
@@ -176,6 +180,13 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
                 onChange={(e) => setDraft({ ...draft, duration: Number(e.target.value) })}
                 options={[4, 6, 8].map((h) => ({ value: h, label: `${h}h` }))} />
             </label>
+            {draft.duration === 8 && (
+              <label className="w-28 text-xs text-neutral-600">Pausa dopo
+                <Select className="mt-1" value={draft.break_offset}
+                  onChange={(e) => setDraft({ ...draft, break_offset: Number(e.target.value) })}
+                  options={[3, 4, 5].map((h) => ({ value: h, label: `${h}h` }))} />
+              </label>
+            )}
             <Button size="sm" onClick={() => applyDraft(false)}>Imposta</Button>
             <Button size="sm" variant="danger" onClick={() => applyDraft(true)}>Rimuovi</Button>
             <Button size="sm" variant="secondary" onClick={() => setEditing(null)}>Annulla</Button>
