@@ -45,15 +45,19 @@ export default function ChatPanel() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [resolving, setResolving] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const handler = (e: Event) => setInput((e as CustomEvent<string>).detail);
+    const handler = (e: Event) => {
+      setInput((e as CustomEvent<string>).detail);
+      setOpen(true);
+    };
     window.addEventListener("chat-prefill", handler);
     return () => window.removeEventListener("chat-prefill", handler);
   }, []);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView(); }, [messages, pending]);
+  useEffect(() => { bottomRef.current?.scrollIntoView(); }, [messages, pending, open]);
 
   const send = async () => {
     if (!input.trim() || busy) return;
@@ -92,54 +96,108 @@ export default function ChatPanel() {
   };
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="border-b border-neutral-200 p-3 font-semibold text-neutral-900">Assistente</div>
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 text-sm">
-        {messages.length === 0 && (
-          <p className="text-neutral-400 text-xs">
-            Chiedimi di inserire dati, generare turni o spiegare gli alert.
-          </p>
-        )}
-        {messages.map((m, i) => (
-          <div key={i} className={`rounded-lg p-2 whitespace-pre-wrap ${
-            m.role === "user" ? "bg-brand-50 text-neutral-900 ml-6" : "bg-neutral-100 text-neutral-900 mr-6"}`}>
-            {m.content}
+    <>
+      {open && (
+        <div className="fixed bottom-24 right-6 z-50 flex w-[380px] max-w-[calc(100vw-3rem)]
+            h-[600px] max-h-[calc(100vh-8rem)] flex-col overflow-hidden rounded-2xl
+            border border-neutral-200 bg-white shadow-elevated">
+          <div className="flex items-center justify-between bg-brand-600 px-4 py-3 text-white">
+            <div>
+              <div className="font-semibold">Assistente</div>
+              <div className="text-xs text-brand-100">Dati, turni e alert</div>
+            </div>
+            <button onClick={() => setOpen(false)} aria-label="Chiudi assistente"
+              className="rounded-md p-1 text-brand-100 transition-colors hover:bg-brand-700 hover:text-white
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+              <CloseIcon />
+            </button>
           </div>
-        ))}
-        {pending.map((a) => (
-          <Alert key={a.id} tone="warning" className="space-y-1.5 text-xs">
-            <div className="font-medium">
-              Conferma azione: {ACTION_LABELS[a.tool_name] ?? a.tool_name}
+          <div className="flex-1 overflow-y-auto p-3 space-y-2 text-sm">
+            {messages.length === 0 && (
+              <p className="text-neutral-400 text-xs">
+                Chiedimi di inserire dati, generare turni o spiegare gli alert.
+              </p>
+            )}
+            {messages.map((m, i) => (
+              <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                <div className={`max-w-[85%] rounded-2xl px-3 py-2 whitespace-pre-wrap ${
+                  m.role === "user"
+                    ? "bg-brand-600 text-white rounded-br-sm"
+                    : "bg-neutral-100 text-neutral-900 rounded-bl-sm"}`}>
+                  {m.content}
+                </div>
+              </div>
+            ))}
+            {pending.map((a) => (
+              <Alert key={a.id} tone="warning" className="space-y-1.5 text-xs">
+                <div className="font-medium">
+                  Conferma azione: {ACTION_LABELS[a.tool_name] ?? a.tool_name}
+                </div>
+                <div className="space-y-0.5">
+                  {Object.entries(a.payload).map(([k, v]) => {
+                    const val = fieldValue(v);
+                    if (val === null) return null;
+                    return (
+                      <div key={k}>
+                        <span className="text-warning-700">{FIELD_LABELS[k] ?? k}:</span> {val}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2 pt-0.5">
+                  <Button variant="primary" size="sm" disabled={resolving !== null}
+                    onClick={() => resolve(a, true)}>Conferma</Button>
+                  <Button variant="danger" size="sm" disabled={resolving !== null}
+                    onClick={() => resolve(a, false)}>Rifiuta</Button>
+                </div>
+              </Alert>
+            ))}
+            {busy && (
+              <div className="flex justify-start">
+                <div className="flex gap-1 rounded-2xl rounded-bl-sm bg-neutral-100 px-3 py-3">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-neutral-400" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-neutral-400 [animation-delay:150ms]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-neutral-400 [animation-delay:300ms]" />
+                </div>
+              </div>
+            )}
+            <div ref={bottomRef} />
+          </div>
+          <div className="border-t border-neutral-200 p-2 flex gap-2 items-center">
+            <div className="flex-1">
+              <Input value={input} placeholder="Scrivi…" onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && send()} />
             </div>
-            <div className="space-y-0.5">
-              {Object.entries(a.payload).map(([k, v]) => {
-                const val = fieldValue(v);
-                if (val === null) return null;
-                return (
-                  <div key={k}>
-                    <span className="text-warning-700">{FIELD_LABELS[k] ?? k}:</span> {val}
-                  </div>
-                );
-              })}
-            </div>
-            <div className="flex gap-2 pt-0.5">
-              <Button variant="primary" size="sm" disabled={resolving !== null}
-                onClick={() => resolve(a, true)}>Conferma</Button>
-              <Button variant="danger" size="sm" disabled={resolving !== null}
-                onClick={() => resolve(a, false)}>Rifiuta</Button>
-            </div>
-          </Alert>
-        ))}
-        {busy && <p className="text-neutral-400 text-xs">Sto pensando…</p>}
-        <div ref={bottomRef} />
-      </div>
-      <div className="border-t border-neutral-200 p-2 flex gap-2">
-        <div className="flex-1">
-          <Input value={input} placeholder="Scrivi…" onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && send()} />
+            <Button onClick={send} disabled={busy} className="h-9 w-9 shrink-0 rounded-full p-0">→</Button>
+          </div>
         </div>
-        <Button onClick={send} disabled={busy}>→</Button>
-      </div>
-    </div>
+      )}
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open}
+        aria-label={open ? "Chiudi assistente" : "Apri assistente"}
+        className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full
+          bg-brand-600 text-white shadow-elevated transition-colors hover:bg-brand-700
+          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600
+          focus-visible:ring-offset-2">
+        {open ? <CloseIcon /> : <ChatIcon />}
+      </button>
+    </>
+  );
+}
+
+function ChatIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
+      strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true">
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
+      strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+      <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
   );
 }
