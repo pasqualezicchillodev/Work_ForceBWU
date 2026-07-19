@@ -50,7 +50,10 @@ def delete_operator(operator_id: int, db: Session = Depends(get_db)):
 
 @router.post("/import")
 async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
-    content = (await file.read()).decode("utf-8-sig")
+    try:
+        content = (await file.read()).decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(400, "File non valido: usare un CSV con codifica UTF-8")
     reader = csv.DictReader(io.StringIO(content))
     by_name: dict[str, list[Operator]] = {}
     for op in db.query(Operator).all():
@@ -58,6 +61,8 @@ async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
     imported, errors = 0, []
     for n, row in enumerate(reader, start=2):
         try:
+            if None in row.values():
+                raise ValueError("riga incompleta")
             nome, cognome = row["nome"].strip(), row["cognome"].strip()
             if not nome or not cognome:
                 raise ValueError("nome o cognome mancante")

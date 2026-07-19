@@ -106,3 +106,29 @@ def test_import_missing_column_italian_error(client):
     assert "riga 2" in body["errors"][0]
     assert "colonna mancante" in body["errors"][0]
     assert "nome" in body["errors"][0]
+
+
+def test_import_non_utf8_file_returns_400(client):
+    res = client.post(
+        "/api/operators/import",
+        files={
+            "file": (
+                "ops.csv",
+                io.BytesIO(
+                    "nome,cognome,daily_hours,skill\nNicolò,Rossi,8,\n".encode("latin-1")
+                ),
+                "text/csv",
+            )
+        },
+    )
+    assert res.status_code == 400
+    assert "codifica UTF-8" in res.json()["detail"]
+
+
+def test_import_short_row_italian_error(client):
+    res = post_csv(client, "nome,cognome,daily_hours,skill\nMario\n")
+    body = res.json()
+    assert body["imported"] == 0
+    assert len(body["errors"]) == 1
+    assert "riga 2" in body["errors"][0]
+    assert "riga incompleta" in body["errors"][0]
