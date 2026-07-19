@@ -84,8 +84,39 @@ def test_unknown_operator():
     assert out["gaps"][0]["missing"] == 1
 
 
+def test_duration_mismatch_counts_worked_hours_with_break():
+    # 8h operatore, assegnazione span 9 con pausa valida -> nessun mismatch
+    a = AssignmentData(1, 1, MON, 9, 18, break_hour=13)
+    out = validate_assignments([a], [op(1, daily_hours=8)], [], [], DEFAULT_RULES)
+    assert not [v for v in out["violations"] if v["code"] == "duration_mismatch"]
+
+
+def test_break_invalid_when_eight_hour_shift_missing_break():
+    # span 9 ma senza pausa -> break_invalid (lavora 9h ≠ 8)
+    a = AssignmentData(1, 1, MON, 9, 18, break_hour=None)
+    out = validate_assignments([a], [op(1, daily_hours=8)], [], [], DEFAULT_RULES)
+    codes = {v["code"] for v in out["violations"]}
+    assert "break_invalid" in codes
+
+
+def test_break_invalid_when_offset_out_of_range():
+    # pausa dopo 2 ore (offset 2 non in {3,4,5})
+    a = AssignmentData(1, 1, MON, 9, 18, break_hour=11)
+    out = validate_assignments([a], [op(1, daily_hours=8)], [], [], DEFAULT_RULES)
+    codes = {v["code"] for v in out["violations"]}
+    assert "break_invalid" in codes
+
+
+def test_break_hour_excluded_from_gap_coverage():
+    # 8h operatore copre 9-18 con pausa 13; copertura richiesta a 13 resta scoperta
+    a = AssignmentData(1, 1, MON, 9, 18, break_hour=13)
+    coverage = [CoverageData(1, MON, 13, 1)]
+    out = validate_assignments([a], [op(1, daily_hours=8)], [], coverage, DEFAULT_RULES)
+    assert out["gaps"] and out["gaps"][0]["hour"] == 13
+
+
 def test_clean_plan_no_findings():
     coverage = [CoverageData(1, MON, 9, required=1)]
-    assignments = [AssignmentData(1, 1, MON, 9, 17)]
+    assignments = [AssignmentData(1, 1, MON, 9, 18, break_hour=13)]
     out = validate_assignments(assignments, [op()], [], coverage, DEFAULT_RULES)
     assert out == {"violations": [], "gaps": []}

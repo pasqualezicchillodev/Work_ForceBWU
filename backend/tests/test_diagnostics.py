@@ -64,6 +64,15 @@ def test_available_tradeoff_reason():
     assert out[0]["reasons"][0]["reason"] == "available_tradeoff"
 
 
+def test_already_covering_excludes_break_hour():
+    from app.solver.diagnostics import _reason
+    a = AssignmentData(1, 1, date(2026, 8, 3), 9, 18, break_hour=13)
+    by = {(1, date(2026, 8, 3)): [a]}
+    gap = Gap(1, date(2026, 8, 3), 13, 1, 0, "english")
+    # l'operatore è in turno ma in pausa alle 13: non "already_covering"
+    assert _reason(op(1, "Anna"), gap, by, []) != "already_covering"
+
+
 def test_soft_alerts_weekend():
     from app.solver.diagnostics import soft_alerts
     assignments = [AssignmentData(1, 1, date(2026, 8, 8), 9, 17),

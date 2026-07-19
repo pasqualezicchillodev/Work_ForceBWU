@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import timedelta
 
+from app.solver.catalog import BREAK_DURATIONS, BREAK_OFFSETS, worked_hours
 from app.solver.engine import is_absent
 
 
@@ -37,10 +38,21 @@ def validate_assignments(assignments, operators, absences, coverage, rules) -> d
             violations.append({"code": "absence_conflict", "operator_id": op.id,
                                "date": a.date.isoformat(), "severity": "error",
                                "detail": "turno in periodo di assenza"})
-        if a.end_hour - a.start_hour != op.daily_hours:
+        worked = worked_hours(a)
+        if worked != op.daily_hours:
             violations.append({"code": "duration_mismatch", "operator_id": op.id,
                                "date": a.date.isoformat(), "severity": "error",
-                               "detail": f"durata {a.end_hour - a.start_hour}h ≠ {op.daily_hours}h prevista"})
+                               "detail": f"ore lavorate {worked}h ≠ {op.daily_hours}h previste"})
+        needs_break = op.daily_hours in BREAK_DURATIONS
+        if needs_break and (a.break_hour is None
+                            or (a.break_hour - a.start_hour) not in BREAK_OFFSETS):
+            violations.append({"code": "break_invalid", "operator_id": op.id,
+                               "date": a.date.isoformat(), "severity": "error",
+                               "detail": "turno da 8h senza pausa valida (dopo 3, 4 o 5 ore)"})
+        if not needs_break and a.break_hour is not None:
+            violations.append({"code": "break_invalid", "operator_id": op.id,
+                               "date": a.date.isoformat(), "severity": "error",
+                               "detail": "pausa non prevista per questa durata"})
 
     # limiti settimanali
     by_op_week = defaultdict(list)
@@ -78,7 +90,7 @@ def validate_assignments(assignments, operators, absences, coverage, rules) -> d
     for c in coverage:
         assigned = [a for a in assignments
                     if a.team_id == c.team_id and a.date == c.date
-                    and a.start_hour <= c.hour < a.end_hour]
+                    and a.start_hour <= c.hour < a.end_hour and a.break_hour != c.hour]
         skilled = [a for a in assigned if c.skill in ops[a.operator_id].skills]
         missing = max(0, c.required - len(assigned))
         missing_skill = max(0, c.required_skill - len(skilled))

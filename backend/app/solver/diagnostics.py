@@ -49,7 +49,7 @@ def _reason(op, gap, by_op_date, absences) -> str:
         return "absent"
     todays = by_op_date.get((op.id, gap.date), [])
     for a in todays:
-        if a.start_hour <= gap.hour < a.end_hour:
+        if a.start_hour <= gap.hour < a.end_hour and a.break_hour != gap.hour:
             return "already_covering" if a.team_id == gap.team_id else "assigned_other_team"
     if todays:
         return "already_assigned_today"
