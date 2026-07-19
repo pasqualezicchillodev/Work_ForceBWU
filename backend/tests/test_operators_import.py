@@ -87,3 +87,22 @@ def test_import_duplicate_rows_same_file(client):
     ops = client.get("/api/operators").json()
     assert len(ops) == 1
     assert ops[0]["daily_hours"] == 6  # l'ultima riga vince
+
+
+def test_import_non_numeric_daily_hours_italian_error(client):
+    res = post_csv(client, "nome,cognome,daily_hours,skill\nMario,Rossi,otto,\n")
+    body = res.json()
+    assert body["imported"] == 0
+    assert len(body["errors"]) == 1
+    assert "riga 2" in body["errors"][0]
+    assert "non è un numero" in body["errors"][0]
+
+
+def test_import_missing_column_italian_error(client):
+    res = post_csv(client, "Nome,cognome,daily_hours,skill\nMario,Rossi,8,\n")
+    body = res.json()
+    assert body["imported"] == 0
+    assert len(body["errors"]) == 1
+    assert "riga 2" in body["errors"][0]
+    assert "colonna mancante" in body["errors"][0]
+    assert "nome" in body["errors"][0]

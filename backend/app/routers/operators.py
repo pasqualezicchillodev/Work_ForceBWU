@@ -62,7 +62,10 @@ async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
             if not nome or not cognome:
                 raise ValueError("nome o cognome mancante")
             name = f"{nome} {cognome}"
-            daily_hours = int(row["daily_hours"])
+            try:
+                daily_hours = int(row["daily_hours"])
+            except ValueError:
+                raise ValueError(f"daily_hours '{row['daily_hours']}' non è un numero")
             if daily_hours not in (4, 6, 8):
                 raise ValueError(f"daily_hours '{row['daily_hours']}' non valido (ammessi 4, 6, 8)")
             skill = (row.get("skill") or "").strip()
@@ -78,7 +81,9 @@ async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
                 db.add(op)
                 by_name[name.lower()] = [op]
             imported += 1
-        except (KeyError, ValueError, AttributeError, TypeError) as e:
+        except KeyError as e:
+            errors.append(f"riga {n}: colonna mancante {e}")
+        except (ValueError, AttributeError, TypeError) as e:
             errors.append(f"riga {n}: {e}")
     db.commit()
     return {"imported": imported, "errors": errors}
