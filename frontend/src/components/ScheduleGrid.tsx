@@ -58,7 +58,7 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
     // 4/6/8 override stays possible; validation flags duration_mismatch).
     const op = planOps.find((o) => o.id === opId);
     setDraft(cur
-      ? { team_id: cur.team_id, start_hour: cur.start_hour, duration: cur.end_hour - cur.start_hour,
+      ? { team_id: cur.team_id, start_hour: cur.start_hour, duration: cur.end_hour - cur.start_hour - (cur.break_hour != null ? 1 : 0),
           break_offset: cur.break_hour != null ? cur.break_hour - cur.start_hour : 4 }
       : { team_id: detail.plan.team_ids[0], start_hour: 9, duration: op?.daily_hours ?? 8, break_offset: 4 });
     setEditing({ opId, date });
