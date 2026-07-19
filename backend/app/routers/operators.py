@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException
+import csv
+import io
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -43,3 +46,39 @@ def update_operator(operator_id: int, data: OperatorIn, db: Session = Depends(ge
 def delete_operator(operator_id: int, db: Session = Depends(get_db)):
     db.delete(get_or_404(db, operator_id))
     db.commit()
+
+
+@router.post("/import")
+async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
+    content = (await file.read()).decode("utf-8-sig")
+    reader = csv.DictReader(io.StringIO(content))
+    by_name: dict[str, list[Operator]] = {}
+    for op in db.query(Operator).all():
+        by_name.setdefault(op.name.strip().lower(), []).append(op)
+    imported, errors = 0, []
+    for n, row in enumerate(reader, start=2):
+        try:
+            nome, cognome = row["nome"].strip(), row["cognome"].strip()
+            if not nome or not cognome:
+                raise ValueError("nome o cognome mancante")
+            name = f"{nome} {cognome}"
+            daily_hours = int(row["daily_hours"])
+            if daily_hours not in (4, 6, 8):
+                raise ValueError(f"daily_hours '{row['daily_hours']}' non valido (ammessi 4, 6, 8)")
+            skill = (row.get("skill") or "").strip()
+            skills = [skill] if skill else []
+            existing = by_name.get(name.lower(), [])
+            if len(existing) > 1:
+                raise ValueError(f"più operatori esistenti con nome '{name}'")
+            if existing:
+                existing[0].daily_hours = daily_hours
+                existing[0].skills = skills
+            else:
+                op = Operator(name=name, daily_hours=daily_hours, skills=skills)
+                db.add(op)
+                by_name[name.lower()] = [op]
+            imported += 1
+        except (KeyError, ValueError, AttributeError, TypeError) as e:
+            errors.append(f"riga {n}: {e}")
+    db.commit()
+    return {"imported": imported, "errors": errors}
