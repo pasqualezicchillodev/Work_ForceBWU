@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Coverage, Team } from "../api/client";
-import { Alert, Button, Card, Checkbox, Input, Select, Table, TCell, TH, THead, TRow } from "../components/ui";
+import { Alert, Button, Checkbox, Input, Select, SidePanel, Table, TCell, TH, THead, TRow } from "../components/ui";
 import { formatDate } from "../lib/format";
 
 const DAYS: [number, string][] = [[0, "Lun"], [1, "Mar"], [2, "Mer"], [3, "Gio"],
@@ -68,97 +68,97 @@ export default function CoveragePage() {
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Coperture minime</h2>
       {error && <Alert tone="danger">{error}</Alert>}
-      <div className="flex gap-4 items-center">
-        <div className="w-40">
-          <Select value={teamId}
-            onChange={(e) => setTeamId(Number(e.target.value))}>
-            <option value={0}>Team…</option>
-            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </Select>
-        </div>
-        <label className="inline-flex items-center justify-center rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2">
-          Importa CSV forecast
-          <input type="file" accept=".csv" className="hidden"
-            onChange={(e) => e.target.files && importCsv(e.target.files[0])} />
-        </label>
-        {importResult && (
-          <span className="text-xs text-neutral-600">
-            Importate {importResult.imported} righe
-            {importResult.errors.length > 0 && ` — errori: ${importResult.errors.join("; ")}`}
-          </span>
-        )}
-      </div>
-      {teamId > 0 && (
-        <>
-          <Card className="max-w-3xl">
-            <div className="space-y-3">
-              <div className="flex gap-2 items-center flex-wrap">
-                <div className="w-40">
-                  <Input type="date" value={form.from}
+      <div className="flex items-start gap-6">
+        <SidePanel title="Coperture">
+          <div className="space-y-3">
+            <label className="block text-xs text-neutral-600">Team
+              <Select className="mt-1" value={teamId}
+                onChange={(e) => setTeamId(Number(e.target.value))}>
+                <option value={0}>Team…</option>
+                {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </Select>
+            </label>
+            {teamId > 0 && (
+              <>
+                <label className="block text-xs text-neutral-600">Dal
+                  <Input type="date" className="mt-1" value={form.from}
                     onChange={(e) => setForm({ ...form, from: e.target.value })} />
-                </div>
-                <span>→</span>
-                <div className="w-40">
-                  <Input type="date" value={form.to}
+                </label>
+                <label className="block text-xs text-neutral-600">Al
+                  <Input type="date" className="mt-1" value={form.to}
                     onChange={(e) => setForm({ ...form, to: e.target.value })} />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {DAYS.map(([d, l]) => (
+                    <Checkbox key={d} label={l} checked={form.weekdays.includes(d)}
+                      onChange={() => toggleDay(d)} />
+                  ))}
                 </div>
-                {DAYS.map(([d, l]) => (
-                  <Checkbox key={d} label={l} checked={form.weekdays.includes(d)}
-                    onChange={() => toggleDay(d)} />
-                ))}
-              </div>
-              <div className="flex gap-4 items-center flex-wrap">
-                <label className="flex items-center gap-2 text-neutral-700">Dalle
-                  <div className="w-16">
-                    <Input type="number" min={0} max={23}
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-xs text-neutral-600">Dalle
+                    <Input type="number" min={0} max={23} className="mt-1"
                       value={form.hourFrom} onChange={(e) => setForm({ ...form, hourFrom: Number(e.target.value) })} />
-                  </div>
-                </label>
-                <label className="flex items-center gap-2 text-neutral-700">Alle
-                  <div className="w-16">
-                    <Input type="number" min={1} max={24}
+                  </label>
+                  <label className="text-xs text-neutral-600">Alle
+                    <Input type="number" min={1} max={24} className="mt-1"
                       value={form.hourTo} onChange={(e) => setForm({ ...form, hourTo: Number(e.target.value) })} />
-                  </div>
-                </label>
-                <label className="flex items-center gap-2 text-neutral-700">Richiesti
-                  <div className="w-16">
-                    <Input type="number" min={0}
+                  </label>
+                  <label className="text-xs text-neutral-600">Richiesti
+                    <Input type="number" min={0} className="mt-1"
                       value={form.required} onChange={(e) => setForm({ ...form, required: Number(e.target.value) })} />
-                  </div>
-                </label>
-                <label className="flex items-center gap-2 text-neutral-700">Di cui bilingue
-                  <div className="w-16">
-                    <Input type="number" min={0}
+                  </label>
+                  <label className="text-xs text-neutral-600">Di cui bilingue
+                    <Input type="number" min={0} className="mt-1"
                       value={form.requiredSkill} onChange={(e) => setForm({ ...form, requiredSkill: Number(e.target.value) })} />
-                  </div>
-                </label>
+                  </label>
+                </div>
                 <Button onClick={apply} disabled={!form.from || !form.to}>Applica</Button>
-              </div>
+              </>
+            )}
+            <div className="space-y-2 border-t border-neutral-200 pt-3">
+              <label className="inline-flex cursor-pointer items-center justify-center rounded-md
+                border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700
+                hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2
+                focus-visible:ring-brand-600 focus-visible:ring-offset-2">
+                Importa CSV forecast
+                <input type="file" accept=".csv" className="hidden"
+                  onChange={(e) => { if (e.target.files) { importCsv(e.target.files[0]); e.target.value = ""; } }} />
+              </label>
+              {importResult && (
+                <p className="text-xs text-neutral-600">
+                  Importate {importResult.imported} righe
+                  {importResult.errors.length > 0 && ` — errori: ${importResult.errors.join("; ")}`}
+                </p>
+              )}
             </div>
-          </Card>
-          <Table className="max-w-2xl">
-            <THead>
-              <TRow><TH>Data</TH><TH>Fascia</TH><TH>Richiesti</TH><TH>Bilingue</TH><TH /></TRow>
-            </THead>
-            <tbody>
-              {rows.map((r) => (
-                <TRow key={r.id}>
-                  <TCell>{formatDate(r.date)}</TCell>
-                  <TCell>{r.hour}:00–{r.hour + 1}:00</TCell>
-                  <TCell>{r.required}</TCell>
-                  <TCell>{r.required_skill}</TCell>
-                  <TCell className="text-right">
-                    <Button variant="ghost" size="sm" className="text-danger-600 hover:bg-danger-50"
-                      onClick={() => { setError(null); api(`/coverage/${r.id}`, { method: "DELETE" }).then(() => load(teamId)).catch((e) => setError(e.message)); }}>
-                      Elimina
-                    </Button>
-                  </TCell>
-                </TRow>
-              ))}
-            </tbody>
-          </Table>
-        </>
-      )}
+          </div>
+        </SidePanel>
+        <div className="min-w-0 flex-1">
+          {teamId > 0 && (
+            <Table>
+                <THead>
+                  <TRow><TH>Data</TH><TH>Fascia</TH><TH>Richiesti</TH><TH>Bilingue</TH><TH /></TRow>
+                </THead>
+                <tbody>
+                  {rows.map((r) => (
+                    <TRow key={r.id}>
+                      <TCell>{formatDate(r.date)}</TCell>
+                      <TCell>{r.hour}:00–{r.hour + 1}:00</TCell>
+                      <TCell>{r.required}</TCell>
+                      <TCell>{r.required_skill}</TCell>
+                      <TCell className="text-right">
+                        <Button variant="ghost" size="sm" className="text-danger-600 hover:bg-danger-50"
+                          onClick={() => { setError(null); api(`/coverage/${r.id}`, { method: "DELETE" }).then(() => load(teamId)).catch((e) => setError(e.message)); }}>
+                          Elimina
+                        </Button>
+                      </TCell>
+                    </TRow>
+                  ))}
+                </tbody>
+              </Table>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

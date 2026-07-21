@@ -13,6 +13,9 @@ export type { CheckboxProps } from "./Checkbox";
 export { Card } from "./Card";
 export type { CardProps } from "./Card";
 
+export { SidePanel } from "./SidePanel";
+export type { SidePanelProps } from "./SidePanel";
+
 export { Table, THead, TRow, TCell, TH } from "./Table";
 
 export { Badge } from "./Badge";

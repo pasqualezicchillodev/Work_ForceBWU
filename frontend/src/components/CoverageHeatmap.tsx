@@ -54,7 +54,7 @@ export default function CoverageHeatmap({ detail, coverage, teams }: Props) {
                 <tbody>
                   {hours.map((h) => (
                     <tr key={h}>
-                      <td className="border border-neutral-200 px-1 font-medium">{h}:00</td>
+                      <td className="border border-neutral-200 px-2 py-1 font-medium">{h}:00</td>
                       {dates.map((d) => {
                         const r = req(d, h);
                         const p = planned(teamId, d, h);

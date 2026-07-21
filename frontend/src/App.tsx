@@ -12,25 +12,25 @@ const links = [
 
 export default function App() {
   return (
-    <div className="flex h-screen bg-neutral-50 text-sm text-neutral-900">
-      <nav className="w-56 shrink-0 border-r border-neutral-200 bg-white p-4">
-        <div className="mb-6 flex items-center gap-2 px-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-600 text-sm font-bold text-white">
+    <div className="flex h-screen flex-col bg-neutral-50 text-sm text-neutral-900">
+      <nav className="flex h-14 shrink-0 items-center gap-6 bg-brand-900 px-5">
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-white text-sm font-bold text-brand-900">
             W
           </span>
-          <h1 className="text-base font-semibold text-neutral-900">Workforce</h1>
+          <h1 className="text-base font-semibold text-white">Workforce</h1>
         </div>
-        <div className="space-y-1">
+        <div className="flex items-center gap-1">
           {links.map(([to, label, icon]) => (
             <NavLink
               key={to}
               to={to}
               end={to === "/"}
               className={({ isActive }) =>
-                `flex items-center gap-2.5 rounded-md px-2.5 py-1.5 font-medium transition-colors ${
+                `flex items-center gap-2 rounded-md px-3 py-1.5 font-medium transition-colors ${
                   isActive
-                    ? "bg-brand-50 text-brand-700"
-                    : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                    ? "bg-white/15 text-white"
+                    : "text-brand-200 hover:bg-white/5 hover:text-white"
                 }`
               }
             >

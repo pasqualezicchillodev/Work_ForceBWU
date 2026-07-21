@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Operator, Team } from "../api/client";
-import { Alert, Badge, Button, Card, Checkbox, Input, Select, Table, TCell, TH, THead, TRow } from "../components/ui";
+import { Alert, Badge, Button, Checkbox, Input, Select, SidePanel, Table, TCell, TH, THead, TRow } from "../components/ui";
 
 const empty = { name: "", daily_hours: 8, max_days_per_week: 5,
   overtime_allowed: false, skills: "", team_ids: [] as number[] };
@@ -17,6 +17,7 @@ export default function Operators() {
   const [form, setForm] = useState(empty);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(true);
   const [importResult, setImportResult] = useState<{ imported: number; errors: string[] } | null>(null);
 
   const load = () => api<Operator[]>("/operators").then(setOperators);
@@ -38,6 +39,7 @@ export default function Operators() {
   };
 
   const edit = (o: Operator) => {
+    setPanelOpen(true);
     setEditingId(o.id);
     setForm({
       name: o.name,
@@ -70,21 +72,10 @@ export default function Operators() {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Operatori</h2>
-      <div className="flex gap-4 items-center">
-        <label className="inline-flex items-center justify-center rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2">
-          Importa CSV operatori
-          <input type="file" accept=".csv" className="hidden"
-            onChange={(e) => { if (e.target.files) { importCsv(e.target.files[0]); e.target.value = ""; } }} />
-        </label>
-        {importResult && (
-          <span className="text-xs text-neutral-600">
-            Importate {importResult.imported} righe
-            {importResult.errors.length > 0 && ` — errori: ${importResult.errors.join("; ")}`}
-          </span>
-        )}
-      </div>
       {error && <Alert tone="danger">{error}</Alert>}
-      <Card className="max-w-xl">
+      <div className="flex items-start gap-6">
+        <SidePanel title={editingId ? "Modifica operatore" : "Nuovo operatore"}
+          open={panelOpen} onOpenChange={setPanelOpen}>
         <div className="space-y-3">
           <Input placeholder="Nome"
             value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -119,33 +110,52 @@ export default function Operators() {
           <Button onClick={save} disabled={!form.name}>
             {editingId ? "Aggiorna" : "Crea"}
           </Button>
+          <div className="space-y-2 border-t border-neutral-200 pt-3">
+            <label className="inline-flex cursor-pointer items-center justify-center rounded-md
+              border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700
+              hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2
+              focus-visible:ring-brand-600 focus-visible:ring-offset-2">
+              Importa CSV operatori
+              <input type="file" accept=".csv" className="hidden"
+                onChange={(e) => { if (e.target.files) { importCsv(e.target.files[0]); e.target.value = ""; } }} />
+            </label>
+            {importResult && (
+              <p className="text-xs text-neutral-600">
+                Importate {importResult.imported} righe
+                {importResult.errors.length > 0 && ` — errori: ${importResult.errors.join("; ")}`}
+              </p>
+            )}
+          </div>
         </div>
-      </Card>
-      <Table className="max-w-2xl">
-        <THead>
-          <TRow><TH>Nome</TH><TH>Ore</TH><TH>Skill</TH><TH>Team</TH><TH /></TRow>
-        </THead>
-        <tbody>
-          {operators.map((o) => (
-            <TRow key={o.id}>
-              <TCell>{o.name}</TCell>
-              <TCell>
-                <div className="flex items-center gap-1.5">
-                  {o.daily_hours}h/g
-                  {o.overtime_allowed && <Badge tone="warning">straordinari</Badge>}
-                </div>
-              </TCell>
-              <TCell>{o.skills.join(", ") || "—"}</TCell>
-              <TCell>{o.team_ids.map((id) => teams.find((t) => t.id === id)?.name).join(", ")}</TCell>
-              <TCell className="text-right space-x-2">
-                <Button variant="ghost" size="sm" onClick={() => edit(o)}>Modifica</Button>
-                <Button variant="ghost" size="sm" className="text-danger-600 hover:bg-danger-50"
-                  onClick={() => { setError(null); api(`/operators/${o.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message)); }}>Elimina</Button>
-              </TCell>
-            </TRow>
-          ))}
-        </tbody>
-      </Table>
+        </SidePanel>
+        <div className="min-w-0 flex-1">
+          <Table>
+            <THead>
+              <TRow><TH>Nome</TH><TH>Ore</TH><TH>Skill</TH><TH>Team</TH><TH /></TRow>
+            </THead>
+            <tbody>
+              {operators.map((o) => (
+                <TRow key={o.id}>
+                  <TCell>{o.name}</TCell>
+                  <TCell>
+                    <div className="flex items-center gap-1.5">
+                      {o.daily_hours}h/g
+                      {o.overtime_allowed && <Badge tone="warning">straordinari</Badge>}
+                    </div>
+                  </TCell>
+                  <TCell>{o.skills.join(", ") || "—"}</TCell>
+                  <TCell>{o.team_ids.map((id) => teams.find((t) => t.id === id)?.name).join(", ")}</TCell>
+                  <TCell className="text-right space-x-2">
+                    <Button variant="ghost" size="sm" onClick={() => edit(o)}>Modifica</Button>
+                    <Button variant="ghost" size="sm" className="text-danger-600 hover:bg-danger-50"
+                      onClick={() => { setError(null); api(`/operators/${o.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message)); }}>Elimina</Button>
+                  </TCell>
+                </TRow>
+              ))}
+            </tbody>
+          </Table>
+        </div>
+      </div>
     </div>
   );
 }

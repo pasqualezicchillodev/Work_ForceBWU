@@ -6,35 +6,41 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Brand accent: deep indigo/blue. Custom OKLCH scale (not stock Tailwind
-        // indigo) tuned less violet / more "sobrio" for an enterprise tool, hue
-        // pinned at 262. Every stop's contrast was verified against WCAG AA
-        // (600 vs white = 6.5:1, 700 vs white = 9.1:1) before landing here.
+        // "White" is globally a warm off-white (#F9F5F1): every bg-white /
+        // text-white / ring-offset-white surface picks it up, giving the app
+        // its paper-like tone without touching individual components.
+        white: "#F9F5F1",
+        // Brand accent: dusty violet anchored at #594B81 (~ the 600 stop).
+        // Custom OKLCH scale, hue pinned at 297 with muted chroma so the
+        // violet stays "polveroso" rather than electric. 600 on the off-white
+        // surface ≈ 6:1 (AA for normal text), 700 darker still.
         brand: {
-          50: "oklch(0.971 0.013 262)",
-          100: "oklch(0.936 0.028 262)",
-          200: "oklch(0.873 0.052 262)",
-          300: "oklch(0.788 0.088 262)",
-          400: "oklch(0.677 0.135 262)",
-          500: "oklch(0.575 0.170 262)",
-          600: "oklch(0.488 0.180 262)",
-          700: "oklch(0.412 0.165 262)",
-          800: "oklch(0.346 0.135 262)",
-          900: "oklch(0.279 0.100 262)",
+          50: "oklch(0.972 0.010 297)",
+          100: "oklch(0.940 0.020 297)",
+          200: "oklch(0.880 0.038 297)",
+          300: "oklch(0.795 0.060 297)",
+          400: "oklch(0.665 0.085 297)",
+          500: "oklch(0.540 0.098 297)",
+          600: "oklch(0.455 0.098 297)",
+          700: "oklch(0.390 0.088 297)",
+          800: "oklch(0.330 0.072 297)",
+          900: "oklch(0.270 0.055 297)",
         },
-        // Neutral gray, tinted toward the brand hue (262) at low chroma for
-        // cohesion with the accent, instead of a pure/warm gray.
+        // Neutral: warm greige (hue ~80, very low chroma) to harmonize with
+        // the off-white surfaces. 50 is the page background and sits slightly
+        // darker than the #F9F5F1 cards so surfaces still read as layers;
+        // 400-900 keep the previous lightness so text contrast is unchanged.
         neutral: {
-          50: "oklch(0.984 0.003 262)",
-          100: "oklch(0.968 0.005 262)",
-          200: "oklch(0.929 0.008 262)",
-          300: "oklch(0.869 0.010 262)",
-          400: "oklch(0.708 0.014 262)",
-          500: "oklch(0.554 0.016 262)",
-          600: "oklch(0.446 0.016 262)",
-          700: "oklch(0.372 0.015 262)",
-          800: "oklch(0.279 0.012 262)",
-          900: "oklch(0.208 0.010 262)",
+          50: "oklch(0.958 0.007 80)",
+          100: "oklch(0.935 0.008 80)",
+          200: "oklch(0.900 0.009 80)",
+          300: "oklch(0.845 0.010 80)",
+          400: "oklch(0.706 0.012 80)",
+          500: "oklch(0.552 0.012 80)",
+          600: "oklch(0.446 0.011 80)",
+          700: "oklch(0.372 0.010 80)",
+          800: "oklch(0.279 0.009 80)",
+          900: "oklch(0.208 0.008 80)",
         },
         // Semantic tones mapped to Tailwind's own vetted scales rather than
         // hand-rolled ones: conventional hue-to-meaning mapping (red=danger,

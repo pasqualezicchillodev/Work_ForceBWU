@@ -16,12 +16,14 @@ function datesOf(plan: PlanDetail["plan"]): string[] {
 
 // Soft team tints on the design-system palette (brand + semantic scales),
 // replacing the old stock blue/green/amber/purple/pink backgrounds.
+// Solid chip colors, rotated per team. Every stop is a 600/700 so white
+// chip text stays readable.
 const TEAM_TINTS = [
-  "bg-brand-100 text-brand-800",
-  "bg-info-100 text-info-800",
-  "bg-success-100 text-success-800",
-  "bg-brand-200 text-brand-800",
-  "bg-neutral-200 text-neutral-800",
+  "bg-brand-600",
+  "bg-info-700",
+  "bg-success-700",
+  "bg-brand-800",
+  "bg-warning-700",
 ];
 
 interface Props {
@@ -134,26 +136,34 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
       )}
       <Card>
         <div className="overflow-x-auto">
-          <table className="text-xs border-collapse">
+          <table className="text-sm border-collapse">
             <thead>
               <tr>
-                <th className="border border-neutral-200 bg-neutral-50 px-2 py-1.5 text-left font-medium text-neutral-500 sticky left-0 z-10">Operatore</th>
+                <th className="border border-neutral-200 bg-neutral-50 px-3 py-2 text-left font-medium text-neutral-500 sticky left-0 z-10">Operatore</th>
                 {dates.map((d) => (
-                  <th key={d} className="border border-neutral-200 bg-neutral-50 px-2 py-1.5 font-medium text-neutral-500">{formatDateShort(d)}</th>
+                  <th key={d} className="border border-neutral-200 bg-neutral-50 px-3 py-2 font-medium text-neutral-500">{formatDateShort(d)}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {planOps.map((op) => (
                 <tr key={op.id}>
-                  <td className="border border-neutral-200 bg-white px-2 py-1 font-medium text-neutral-800 whitespace-nowrap sticky left-0 z-10">{op.name}</td>
+                  <td className="border border-neutral-200 bg-white px-3 py-2 font-medium text-neutral-800 whitespace-nowrap sticky left-0 z-10">{op.name}</td>
                   {dates.map((d) => {
                     const a = cellOf(op.id, d);
                     return (
-                      <td key={d} className={`border border-neutral-200 px-1 py-1 cursor-pointer text-center min-w-16 whitespace-nowrap transition-colors
-                          ${a ? teamTint(a.team_id) : "text-neutral-400 hover:bg-neutral-100"}`}
+                      <td key={d} className="border border-neutral-200 px-1.5 py-1.5 cursor-pointer align-middle min-w-28 whitespace-nowrap
+                          transition-colors hover:bg-neutral-100"
                         onClick={() => openEditor(op.id, d)}>
-                        {a ? `${a.start_hour}-${a.end_hour}${a.break_hour != null ? ` (☕${a.break_hour})` : ""} ${teamName(a.team_id)}` : ""}
+                        {a && (
+                          <div className={`rounded-md px-2 py-1.5 text-center font-medium text-white ${teamTint(a.team_id)}`}>
+                            {`${a.start_hour}-${a.end_hour}${a.break_hour != null ? ` (☕${a.break_hour})` : ""}`}
+                            {/* Team name only earns its space when the plan spans more than one. */}
+                            {detail.plan.team_ids.length > 1 && (
+                              <span className="ml-1 opacity-80">{teamName(a.team_id)}</span>
+                            )}
+                          </div>
+                        )}
                       </td>
                     );
                   })}
