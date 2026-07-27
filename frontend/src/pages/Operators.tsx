@@ -1,9 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, Operator, Team } from "../api/client";
-import { Alert, Badge, Button, Checkbox, Input, Select, SidePanel, Table, TCell, TH, THead, TRow } from "../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Icon,
+  Input,
+  Select,
+} from "../components/ui";
+import { initials } from "../lib/format";
 
-const empty = { name: "", daily_hours: 8, max_days_per_week: 5,
-  overtime_allowed: false, skills: "", team_ids: [] as number[] };
+const empty = {
+  name: "",
+  daily_hours: 8,
+  max_days_per_week: 5,
+  overtime_allowed: false,
+  skills: [] as string[],
+  skillDraft: "",
+  team_ids: [] as number[],
+};
 
 const DAILY_HOURS_OPTIONS = [
   { value: 4, label: "4" },
@@ -17,50 +34,87 @@ export default function Operators() {
   const [form, setForm] = useState(empty);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(true);
-  const [importResult, setImportResult] = useState<{ imported: number; errors: string[] } | null>(null);
+  const [formOpen, setFormOpen] = useState(true);
+  const [importResult, setImportResult] = useState<{
+    imported: number;
+    errors: string[];
+  } | null>(null);
 
   const load = () => api<Operator[]>("/operators").then(setOperators);
-  useEffect(() => { load(); api<Team[]>("/teams").then(setTeams); }, []);
+  useEffect(() => {
+    load();
+    api<Team[]>("/teams").then(setTeams);
+  }, []);
+
+  const knownSkills = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of operators) for (const s of o.skills) set.add(s);
+    return [...set].sort();
+  }, [operators]);
 
   const save = async () => {
     setError(null);
     try {
+      const skills = [
+        ...form.skills,
+        ...(form.skillDraft.trim() ? [form.skillDraft.trim()] : []),
+      ];
       const body = JSON.stringify({
-        ...form,
-        skills: form.skills.split(",").map((s) => s.trim()).filter(Boolean),
+        name: form.name,
+        daily_hours: form.daily_hours,
+        max_days_per_week: form.max_days_per_week,
+        overtime_allowed: form.overtime_allowed,
+        skills,
+        team_ids: form.team_ids,
       });
       if (editingId) await api(`/operators/${editingId}`, { method: "PUT", body });
       else await api("/operators", { method: "POST", body });
-      setForm(empty); setEditingId(null); load();
+      setForm(empty);
+      setEditingId(null);
+      load();
     } catch (e) {
       setError((e as Error).message);
     }
   };
 
   const edit = (o: Operator) => {
-    setPanelOpen(true);
+    setFormOpen(true);
     setEditingId(o.id);
     setForm({
       name: o.name,
       daily_hours: o.daily_hours,
       max_days_per_week: o.max_days_per_week,
       overtime_allowed: o.overtime_allowed,
-      skills: o.skills.join(", "),
+      skills: [...o.skills],
+      skillDraft: "",
       team_ids: o.team_ids,
     });
   };
 
   const toggleTeam = (id: number) =>
-    setForm((f) => ({ ...f, team_ids: f.team_ids.includes(id)
-      ? f.team_ids.filter((t) => t !== id) : [...f.team_ids, id] }));
+    setForm((f) => ({
+      ...f,
+      team_ids: f.team_ids.includes(id)
+        ? f.team_ids.filter((t) => t !== id)
+        : [...f.team_ids, id],
+    }));
+
+  const toggleSkill = (s: string) =>
+    setForm((f) => ({
+      ...f,
+      skills: f.skills.includes(s) ? f.skills.filter((x) => x !== s) : [...f.skills, s],
+    }));
 
   const importCsv = async (file: File) => {
-    setError(null); setImportResult(null);
+    setError(null);
+    setImportResult(null);
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("http://localhost:8000/api/operators/import", { method: "POST", body: fd });
+      const res = await fetch("http://localhost:8000/api/operators/import", {
+        method: "POST",
+        body: fd,
+      });
       if (!res.ok) throw new Error(await res.text());
       setImportResult(await res.json());
       load();
@@ -71,90 +125,232 @@ export default function Operators() {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Operatori</h2>
-      {error && <Alert tone="danger">{error}</Alert>}
-      <div className="flex items-start gap-6">
-        <SidePanel title={editingId ? "Modifica operatore" : "Nuovo operatore"}
-          open={panelOpen} onOpenChange={setPanelOpen}>
-        <div className="space-y-3">
-          <Input placeholder="Nome"
-            value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <div className="flex gap-4 items-center flex-wrap">
-            <label className="flex items-center gap-2 text-neutral-700">
-              Ore giornaliere
-              <div className="w-20">
-                <Select options={DAILY_HOURS_OPTIONS}
-                  value={form.daily_hours}
-                  onChange={(e) => setForm({ ...form, daily_hours: Number(e.target.value) })} />
-              </div>
-            </label>
-            <label className="flex items-center gap-2 text-neutral-700">
-              Max giorni
-              <div className="w-16">
-                <Input type="number"
-                  value={form.max_days_per_week}
-                  onChange={(e) => setForm({ ...form, max_days_per_week: Number(e.target.value) })} />
-              </div>
-            </label>
-            <Checkbox label="Straordinario consentito" checked={form.overtime_allowed}
-              onChange={(e) => setForm({ ...form, overtime_allowed: e.target.checked })} />
-          </div>
-          <Input placeholder="Skill (es. english)"
-            value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} />
-          <div className="flex gap-3 flex-wrap">
-            {teams.map((t) => (
-              <Checkbox key={t.id} label={t.name} checked={form.team_ids.includes(t.id)}
-                onChange={() => toggleTeam(t.id)} />
-            ))}
-          </div>
-          <Button onClick={save} disabled={!form.name}>
-            {editingId ? "Aggiorna" : "Crea"}
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-neutral-900">Operatori</h1>
+          <p className="mt-0.5 text-sm text-neutral-500">
+            {operators.length} operatori nel sistema
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
+            <Icon name="upload" size={14} />
+            Importa CSV
+            <input
+              type="file"
+              accept=".csv"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files) {
+                  importCsv(e.target.files[0]);
+                  e.target.value = "";
+                }
+              }}
+            />
+          </label>
+          <Button
+            onClick={() => {
+              setEditingId(null);
+              setForm(empty);
+              setFormOpen(true);
+            }}
+            className="gap-1.5"
+          >
+            <Icon name="plus" size={14} />
+            Nuovo operatore
           </Button>
-          <div className="space-y-2 border-t border-neutral-200 pt-3">
-            <label className="inline-flex cursor-pointer items-center justify-center rounded-md
-              border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700
-              hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2
-              focus-visible:ring-brand-600 focus-visible:ring-offset-2">
-              Importa CSV operatori
-              <input type="file" accept=".csv" className="hidden"
-                onChange={(e) => { if (e.target.files) { importCsv(e.target.files[0]); e.target.value = ""; } }} />
-            </label>
-            {importResult && (
-              <p className="text-xs text-neutral-600">
-                Importate {importResult.imported} righe
-                {importResult.errors.length > 0 && ` — errori: ${importResult.errors.join("; ")}`}
-              </p>
-            )}
+        </div>
+      </div>
+
+      {error && <Alert tone="danger">{error}</Alert>}
+      {importResult && (
+        <p className="text-xs text-neutral-600">
+          Importate {importResult.imported} righe
+          {importResult.errors.length > 0 &&
+            ` — errori: ${importResult.errors.join("; ")}`}
+        </p>
+      )}
+
+      <div className="flex items-start gap-5">
+        <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-card">
+          <div
+            className="grid gap-0 border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-neutral-500"
+            style={{
+              gridTemplateColumns: "minmax(0,1.6fr) 0.7fr 0.9fr 0.7fr minmax(0,1.2fr) auto",
+            }}
+          >
+            <div>Operatore</div>
+            <div>Ore/giorno</div>
+            <div>Max giorni</div>
+            <div>Straord.</div>
+            <div>Team</div>
+            <div />
           </div>
+          {operators.map((o) => {
+            const hasEn = o.skills.some((s) => s.toLowerCase() === "english");
+            return (
+              <div
+                key={o.id}
+                className="grid items-center gap-0 border-b border-neutral-100 px-4 py-2.5 last:border-0 hover:bg-neutral-50/80"
+                style={{
+                  gridTemplateColumns:
+                    "minmax(0,1.6fr) 0.7fr 0.9fr 0.7fr minmax(0,1.2fr) auto",
+                }}
+              >
+                <div className="flex min-w-0 items-center gap-2 pr-2">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-800">
+                    {initials(o.name)}
+                  </span>
+                  <div className="min-w-0 truncate font-medium text-neutral-900">
+                    {o.name}
+                    {hasEn && (
+                      <Badge tone="brand" className="ml-1.5 rounded px-1 py-0 text-[9px]">
+                        EN
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+                <div className="tabular-nums text-neutral-700">{o.daily_hours} h</div>
+                <div className="flex items-center gap-0.5">
+                  {[0, 1, 2, 3, 4, 5, 6].map((k) => (
+                    <span
+                      key={k}
+                      className={`h-2 w-2 rounded-full ${
+                        k < o.max_days_per_week ? "bg-brand-600" : "bg-neutral-200"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <div>
+                  <span
+                    className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      o.overtime_allowed
+                        ? "bg-warning-100 text-warning-800"
+                        : "bg-neutral-100 text-neutral-500"
+                    }`}
+                  >
+                    {o.overtime_allowed ? "sì" : "no"}
+                  </span>
+                </div>
+                <div className="truncate text-neutral-600">
+                  {o.team_ids
+                    .map((id) => teams.find((t) => t.id === id)?.name)
+                    .filter(Boolean)
+                    .join(", ") || "—"}
+                </div>
+                <div className="flex justify-end gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => edit(o)}>
+                    Modifica
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-danger-600 hover:bg-danger-50"
+                    onClick={() => {
+                      setError(null);
+                      api(`/operators/${o.id}`, { method: "DELETE" })
+                        .then(load)
+                        .catch((e) => setError(e.message));
+                    }}
+                  >
+                    Elimina
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+          {operators.length === 0 && (
+            <div className="px-4 py-8 text-center text-sm text-neutral-500">
+              Nessun operatore.
+            </div>
+          )}
         </div>
-        </SidePanel>
-        <div className="min-w-0 flex-1">
-          <Table>
-            <THead>
-              <TRow><TH>Nome</TH><TH>Ore</TH><TH>Skill</TH><TH>Team</TH><TH /></TRow>
-            </THead>
-            <tbody>
-              {operators.map((o) => (
-                <TRow key={o.id}>
-                  <TCell>{o.name}</TCell>
-                  <TCell>
-                    <div className="flex items-center gap-1.5">
-                      {o.daily_hours}h/g
-                      {o.overtime_allowed && <Badge tone="warning">straordinari</Badge>}
-                    </div>
-                  </TCell>
-                  <TCell>{o.skills.join(", ") || "—"}</TCell>
-                  <TCell>{o.team_ids.map((id) => teams.find((t) => t.id === id)?.name).join(", ")}</TCell>
-                  <TCell className="text-right space-x-2">
-                    <Button variant="ghost" size="sm" onClick={() => edit(o)}>Modifica</Button>
-                    <Button variant="ghost" size="sm" className="text-danger-600 hover:bg-danger-50"
-                      onClick={() => { setError(null); api(`/operators/${o.id}`, { method: "DELETE" }).then(load).catch((e) => setError(e.message)); }}>Elimina</Button>
-                  </TCell>
-                </TRow>
-              ))}
-            </tbody>
-          </Table>
-        </div>
+
+        {formOpen && (
+          <Card
+            title={editingId ? "Modifica operatore" : "Nuovo operatore"}
+            className="w-[300px] shrink-0"
+          >
+            <div className="space-y-3">
+              <Input
+                placeholder="Nome"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+              <label className="block text-xs text-neutral-600">
+                Ore giornaliere
+                <Select
+                  className="mt-1"
+                  options={DAILY_HOURS_OPTIONS}
+                  value={form.daily_hours}
+                  onChange={(e) =>
+                    setForm({ ...form, daily_hours: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label className="block text-xs text-neutral-600">
+                Max giorni/settimana
+                <Input
+                  type="number"
+                  className="mt-1"
+                  value={form.max_days_per_week}
+                  onChange={(e) =>
+                    setForm({ ...form, max_days_per_week: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <Checkbox
+                label="Straordinario consentito"
+                checked={form.overtime_allowed}
+                onChange={(e) =>
+                  setForm({ ...form, overtime_allowed: e.target.checked })
+                }
+              />
+              <div>
+                <div className="mb-1.5 text-xs text-neutral-600">Competenze</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {knownSkills.map((s) => {
+                    const on = form.skills.includes(s);
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => toggleSkill(s)}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                          on
+                            ? "bg-brand-600 text-white"
+                            : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+                        }`}
+                      >
+                        {s}
+                      </button>
+                    );
+                  })}
+                </div>
+                <Input
+                  className="mt-2"
+                  placeholder="Nuova skill…"
+                  value={form.skillDraft}
+                  onChange={(e) => setForm({ ...form, skillDraft: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="text-xs text-neutral-600">Team</div>
+                {teams.map((t) => (
+                  <Checkbox
+                    key={t.id}
+                    label={t.name}
+                    checked={form.team_ids.includes(t.id)}
+                    onChange={() => toggleTeam(t.id)}
+                  />
+                ))}
+              </div>
+              <Button onClick={save} disabled={!form.name} className="w-full">
+                {editingId ? "Aggiorna" : "Crea"}
+              </Button>
+            </div>
+          </Card>
+        )}
       </div>
     </div>
   );

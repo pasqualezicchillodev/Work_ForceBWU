@@ -1,7 +1,7 @@
 import { Coverage, PlanDetail, Team } from "../api/client";
 import { coverageClass } from "../lib/heatmap";
-import { Card } from "./ui";
-import { formatDateShort } from "../lib/format";
+import { dowShort } from "../lib/format";
+import { datesOf, dowIndex, plannedAt, serviceWindow } from "../lib/planMath";
 
 interface Props {
   detail: PlanDetail;
@@ -16,17 +16,31 @@ const LEGEND: { cls: string; label: string }[] = [
   { cls: "bg-neutral-50", label: "Nessun requisito" },
 ];
 
-export default function CoverageHeatmap({ detail, coverage, teams }: Props) {
-  const dates = [...new Set(coverage.map((c) => c.date))].sort();
-  const teamName = (id: number) => teams.find((t) => t.id === id)?.name ?? id;
+function pad(h: number) {
+  return h < 10 ? `0${h}` : String(h);
+}
 
-  const planned = (teamId: number, date: string, hour: number) =>
-    detail.assignments.filter((a) =>
-      a.team_id === teamId && a.date === date && a.start_hour <= hour && hour < a.end_hour
-      && a.break_hour !== hour).length;
+export default function CoverageHeatmap({ detail, coverage, teams }: Props) {
+  const planTeams = teams.filter((t) => detail.plan.team_ids.includes(t.id));
+  const { h0, h1 } = serviceWindow(planTeams);
+  const dates =
+    coverage.length > 0
+      ? [...new Set(coverage.map((c) => c.date))].sort()
+      : datesOf(detail.plan.start_date, detail.plan.end_date);
+  const planned = plannedAt(detail.assignments);
+  const hours: number[] = [];
+  for (let h = h0; h < h1; h++) hours.push(h);
+
+  const cols = `200px repeat(${dates.length}, minmax(0, 1fr))`;
+  const minWidth = 200 + dates.length * 70;
+
+  const req = (date: string, hour: number) =>
+    coverage
+      .filter((c) => c.date === date && c.hour === hour)
+      .reduce((s, c) => s + c.required, 0);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-600">
         {LEGEND.map((item) => (
           <span key={item.label} className="inline-flex items-center gap-1.5">
@@ -35,43 +49,56 @@ export default function CoverageHeatmap({ detail, coverage, teams }: Props) {
           </span>
         ))}
       </div>
-      {detail.plan.team_ids.map((teamId) => {
-        const rows = coverage.filter((c) => c.team_id === teamId);
-        const hours = [...new Set(rows.map((c) => c.hour))].sort((a, b) => a - b);
-        if (hours.length === 0) return null;
-        const req = (date: string, hour: number) =>
-          rows.find((c) => c.date === date && c.hour === hour)?.required ?? 0;
-        return (
-          <Card key={teamId} title={String(teamName(teamId))}>
-            <div className="overflow-x-auto">
-              <table className="text-xs border-collapse">
-                <thead>
-                  <tr>
-                    <th className="border border-neutral-200 px-1 bg-neutral-50">Ora</th>
-                    {dates.map((d) => <th key={d} className="border border-neutral-200 px-1 bg-neutral-50">{formatDateShort(d)}</th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {hours.map((h) => (
-                    <tr key={h}>
-                      <td className="border border-neutral-200 px-2 py-1 font-medium">{h}:00</td>
-                      {dates.map((d) => {
-                        const r = req(d, h);
-                        const p = planned(teamId, d, h);
-                        return (
-                          <td key={d} className={`border border-neutral-200 px-1 text-center ${coverageClass(p, r)}`}>
-                            {r > 0 ? `${p}/${r}` : ""}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-card">
+        <div style={{ minWidth }} className="text-xs">
+          <div
+            className="grid border-b border-neutral-200"
+            style={{ gridTemplateColumns: cols }}
+          >
+            <div className="sticky left-0 z-10 border-r border-neutral-200 bg-white px-3 py-2 font-medium text-neutral-500">
+              Ora
             </div>
-          </Card>
-        );
-      })}
+            {dates.map((d) => (
+              <div
+                key={d}
+                className={`px-1 py-1.5 text-center ${
+                  dowIndex(d) === 0 ? "border-l-2 border-brand-200" : "border-l border-neutral-100"
+                }`}
+              >
+                <div className="text-[10px] uppercase text-neutral-500">{dowShort(d)}</div>
+                <div className="text-sm font-semibold text-neutral-800">
+                  {Number(d.slice(8))}
+                </div>
+              </div>
+            ))}
+          </div>
+          {hours.map((h) => (
+            <div
+              key={h}
+              className="grid border-b border-neutral-100 last:border-0"
+              style={{ gridTemplateColumns: cols }}
+            >
+              <div className="sticky left-0 z-10 border-r border-neutral-200 bg-white px-3 py-1.5 font-medium tabular-nums text-neutral-700">
+                {pad(h)}:00–{pad(h + 1)}:00
+              </div>
+              {dates.map((d) => {
+                const r = req(d, h);
+                const p = planned[`${d}|${h}`] ?? 0;
+                return (
+                  <div
+                    key={d}
+                    className={`px-1 py-1.5 text-center tabular-nums ${coverageClass(p, r)} ${
+                      dowIndex(d) === 0 ? "border-l-2 border-brand-200" : "border-l border-neutral-100"
+                    }`}
+                  >
+                    {r > 0 ? `${p}/${r}` : ""}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

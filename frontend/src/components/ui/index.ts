@@ -23,3 +23,15 @@ export type { BadgeProps, BadgeTone } from "./Badge";
 
 export { Alert } from "./Alert";
 export type { AlertProps, AlertTone } from "./Alert";
+
+export { KpiCard } from "./KpiCard";
+export type { KpiCardProps } from "./KpiCard";
+
+export { Segmented } from "./Segmented";
+export type { SegmentedProps, SegmentedOption } from "./Segmented";
+
+export { Popover } from "./Popover";
+export type { PopoverProps } from "./Popover";
+
+export { Icon } from "./Icon";
+export type { IconProps, IconName } from "./Icon";

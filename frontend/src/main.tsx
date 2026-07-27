@@ -2,7 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import App from "./App";
-import Dashboard from "./pages/Dashboard";
+import Plans from "./pages/Plans";
 import PlanDetailPage from "./pages/PlanDetail";
 import Teams from "./pages/Teams";
 import Operators from "./pages/Operators";
@@ -16,7 +16,7 @@ const router = createBrowserRouter([
     path: "/",
     element: <App />,
     children: [
-      { index: true, element: <Dashboard /> },
+      { index: true, element: <Plans /> },
       { path: "plans/:id", element: <PlanDetailPage /> },
       { path: "teams", element: <Teams /> },
       { path: "operators", element: <Operators /> },

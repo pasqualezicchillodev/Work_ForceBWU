@@ -1,23 +1,28 @@
 import { useEffect, useState } from "react";
-import { api, Assignment, Operator, PlanDetail, Team, ValidationResult } from "../api/client";
-import { Alert, Button, Card, Input, Select } from "./ui";
-import { formatDate, formatDateShort } from "../lib/format";
+import {
+  Absence,
+  api,
+  Assignment,
+  Coverage,
+  Operator,
+  PlanDetail,
+  Team,
+  ValidationResult,
+} from "../api/client";
+import { Alert, Badge, Button, Input, Popover, Select } from "./ui";
+import { dowShort, formatDate, initials } from "../lib/format";
+import {
+  assignmentHours,
+  datesOf,
+  dayStats,
+  dowIndex,
+  isClosedDay,
+  plannedAt,
+  serviceWindow,
+  shiftGeometry,
+  weekBands,
+} from "../lib/planMath";
 
-function datesOf(plan: PlanDetail["plan"]): string[] {
-  const out: string[] = [];
-  const d = new Date(`${plan.start_date}T00:00:00Z`);
-  const end = new Date(`${plan.end_date}T00:00:00Z`);
-  while (d <= end) {
-    out.push(d.toISOString().slice(0, 10));
-    d.setUTCDate(d.getUTCDate() + 1);
-  }
-  return out;
-}
-
-// Soft team tints on the design-system palette (brand + semantic scales),
-// replacing the old stock blue/green/amber/purple/pink backgrounds.
-// Solid chip colors, rotated per team. Every stop is a 600/700 so white
-// chip text stays readable.
 const TEAM_TINTS = [
   "bg-brand-600",
   "bg-info-700",
@@ -26,68 +31,189 @@ const TEAM_TINTS = [
   "bg-warning-700",
 ];
 
+const ABS_CHIP: Record<string, { code: string; className: string }> = {
+  vacation: { code: "FER", className: "bg-brand-100 text-brand-800" },
+  permit: { code: "PER", className: "bg-warning-100 text-warning-800" },
+  sick: { code: "MAL", className: "bg-danger-100 text-danger-800" },
+};
+
+const DOW_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
+function bandClass(start: number): string {
+  if (start < 10) return "bg-brand-600 text-white";
+  if (start < 13) return "bg-brand-300 text-brand-900";
+  return "bg-brand-900 text-white";
+}
+
 interface Props {
   detail: PlanDetail;
   teams: Team[];
   operators: Operator[];
+  coverage: Coverage[];
+  absences: Absence[];
   onChanged: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  saveRef?: React.MutableRefObject<(() => Promise<void>) | null>;
 }
 
-export default function ScheduleGrid({ detail, teams, operators, onChanged }: Props) {
+export default function ScheduleGrid({
+  detail,
+  teams,
+  operators,
+  coverage,
+  absences,
+  onChanged,
+  onDirtyChange,
+  saveRef,
+}: Props) {
   const [assignments, setAssignments] = useState<Assignment[]>(detail.assignments);
-  const [editing, setEditing] = useState<{ opId: number; date: string } | null>(null);
-  const [draft, setDraft] = useState({ team_id: 0, start_hour: 9, duration: 8, break_offset: 4 });
+  const [editing, setEditing] = useState<{
+    opId: number;
+    date: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [draft, setDraft] = useState({
+    team_id: 0,
+    start_hour: 9,
+    duration: 8,
+  });
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{ opId: number; date: string } | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
 
-  useEffect(() => { setAssignments(detail.assignments); setDirty(false); setEditing(null); setValidation(null); setError(null); }, [detail]);
+  useEffect(() => {
+    setAssignments(detail.assignments);
+    setDirty(false);
+    setEditing(null);
+    setValidation(null);
+    setError(null);
+  }, [detail]);
 
-  const dates = datesOf(detail.plan);
-  const planOps = operators.filter((o) => o.team_ids.some((t) => detail.plan.team_ids.includes(t)));
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  const planTeams = teams.filter((t) => detail.plan.team_ids.includes(t.id));
+  const { h0, span } = serviceWindow(planTeams);
+  const dates = datesOf(detail.plan.start_date, detail.plan.end_date);
+  const planOps = operators.filter((o) =>
+    o.team_ids.some((t) => detail.plan.team_ids.includes(t)),
+  );
+  const primaryTeam = planTeams[0];
+  const multiTeam = detail.plan.team_ids.length > 1;
+
+  const planned = plannedAt(assignments);
+  const stats = dayStats(dates, coverage, planned);
+  const hoursByDate: Record<string, number> = {};
+  for (const a of assignments) {
+    hoursByDate[a.date] = (hoursByDate[a.date] ?? 0) + assignmentHours(a);
+  }
+  const bands = weekBands(dates, stats, hoursByDate);
+
   const teamName = (id: number) => teams.find((t) => t.id === id)?.name ?? id;
   const teamTint = (id: number) =>
     TEAM_TINTS[detail.plan.team_ids.indexOf(id) % TEAM_TINTS.length];
   const cellOf = (opId: number, date: string) =>
     assignments.find((a) => a.operator_id === opId && a.date === date);
+  const absenceOf = (opId: number, date: string) =>
+    absences.find(
+      (a) => a.operator_id === opId && a.start_date <= date && date <= a.end_date,
+    );
 
-  // Missing severity counts as error (retro-compat with older backends).
+  const presets = (() => {
+    const daily = 8;
+    const early = h0;
+    const late = Math.max(h0, h0 + span - daily - 1);
+    const mid = Math.round((early + late) / 2);
+    return [
+      { name: "Mattina", s: early, d: daily },
+      { name: "Centrale", s: mid, d: daily },
+      { name: "Sera", s: late, d: daily },
+    ];
+  })();
+
   const errors = validation?.violations.filter((v) => v.severity !== "warning") ?? [];
   const warnings = validation?.violations.filter((v) => v.severity === "warning") ?? [];
 
-  const openEditor = (opId: number, date: string) => {
-    const cur = cellOf(opId, date);
-    // Default shift length = the edited row's operator daily_hours (manual
-    // 4/6/8 override stays possible; validation flags duration_mismatch).
-    const op = planOps.find((o) => o.id === opId);
-    setDraft(cur
-      ? { team_id: cur.team_id, start_hour: cur.start_hour, duration: cur.end_hour - cur.start_hour - (cur.break_hour != null ? 1 : 0),
-          break_offset: cur.break_hour != null ? cur.break_hour - cur.start_hour : 4 }
-      : { team_id: detail.plan.team_ids[0], start_hour: 9, duration: op?.daily_hours ?? 8, break_offset: 4 });
-    setEditing({ opId, date });
+  const markDirty = (next: Assignment[]) => {
+    setAssignments(next);
+    setDirty(true);
   };
 
-  const applyDraft = (remove: boolean) => {
+  const openEditor = (ev: React.MouseEvent, opId: number, date: string) => {
+    if (isClosedDay(primaryTeam, date) && !multiTeam) return;
+    const cur = cellOf(opId, date);
+    const op = planOps.find((o) => o.id === opId);
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    setDraft(
+      cur
+        ? {
+            team_id: cur.team_id,
+            start_hour: cur.start_hour,
+            duration:
+              cur.end_hour - cur.start_hour - (cur.break_hour != null ? 1 : 0),
+          }
+        : {
+            team_id: detail.plan.team_ids[0],
+            start_hour: h0,
+            duration: op?.daily_hours ?? 8,
+          },
+    );
+    setEditing({
+      opId,
+      date,
+      x: Math.min(Math.max(8, r.left + r.width / 2 - 134), window.innerWidth - 276),
+      y: Math.min(r.bottom + 6, window.innerHeight - 280),
+    });
+  };
+
+  const applyDraft = (remove: boolean, start = draft.start_hour, duration = draft.duration) => {
     if (!editing) return;
     const rest = assignments.filter(
-      (a) => !(a.operator_id === editing.opId && a.date === editing.date));
-    const hasBreak = draft.duration === 8;
-    const end_hour = draft.start_hour + draft.duration + (hasBreak ? 1 : 0);
-    const break_hour = hasBreak ? draft.start_hour + draft.break_offset : null;
-    setAssignments(remove ? rest : [...rest, {
-      operator_id: editing.opId, team_id: draft.team_id, date: editing.date,
-      start_hour: draft.start_hour, end_hour, break_hour }]);
+      (a) => !(a.operator_id === editing.opId && a.date === editing.date),
+    );
+    if (remove) {
+      markDirty(rest);
+      setEditing(null);
+      return;
+    }
+    const hasBreak = duration === 8;
+    const end_hour = start + duration + (hasBreak ? 1 : 0);
+    const break_hour = hasBreak ? start + 4 : null;
+    markDirty([
+      ...rest,
+      {
+        operator_id: editing.opId,
+        team_id: draft.team_id,
+        date: editing.date,
+        start_hour: start,
+        end_hour,
+        break_hour,
+      },
+    ]);
     setEditing(null);
-    setDirty(true);
   };
 
   const save = async () => {
     setError(null);
-    const body = assignments.map(({ operator_id, team_id, date, start_hour, end_hour, break_hour }) =>
-      ({ operator_id, team_id, date, start_hour, end_hour, break_hour: break_hour ?? null }));
+    const body = assignments.map(
+      ({ operator_id, team_id, date, start_hour, end_hour, break_hour }) => ({
+        operator_id,
+        team_id,
+        date,
+        start_hour,
+        end_hour,
+        break_hour: break_hour ?? null,
+      }),
+    );
     try {
-      const res = await api<ValidationResult>(`/plans/${detail.plan.id}/assignments`,
-        { method: "PUT", body: JSON.stringify(body) });
+      const res = await api<ValidationResult>(`/plans/${detail.plan.id}/assignments`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      });
       setValidation(res);
       setDirty(false);
       onChanged();
@@ -96,113 +222,441 @@ export default function ScheduleGrid({ detail, teams, operators, onChanged }: Pr
     }
   };
 
+  useEffect(() => {
+    if (saveRef) saveRef.current = save;
+  });
+
+  const move = (toOp: number, toDate: string) => {
+    if (!drag) return;
+    const from = cellOf(drag.opId, drag.date);
+    if (!from) {
+      setDrag(null);
+      setHover(null);
+      return;
+    }
+    const rest = assignments.filter(
+      (a) => !(a.operator_id === drag.opId && a.date === drag.date),
+    );
+    // Drop replaces any existing assignment on the target cell
+    const cleared = rest.filter(
+      (a) => !(a.operator_id === toOp && a.date === toDate),
+    );
+    markDirty([
+      ...cleared,
+      { ...from, operator_id: toOp, date: toDate },
+    ]);
+    setDrag(null);
+    setHover(null);
+  };
+
+  const minWidth = 200 + dates.length * 70;
+  const cols = `200px repeat(${dates.length}, minmax(0, 1fr))`;
+
   return (
     <div className="space-y-3">
-      {error && <Alert tone="danger" className="text-xs">{error}</Alert>}
-      <div className="flex items-center gap-3">
-        <Button size="sm" onClick={save} disabled={!dirty}>Salva modifiche</Button>
-        {validation && (
-          <span className="text-xs text-neutral-600">
-            {errors.length === 0 && warnings.length === 0 && validation.gaps.length === 0
-              ? "Nessuna violazione"
-              : `${errors.length} violazioni, ${warnings.length} avvisi, ${validation.gaps.length} buchi`}
+      {error && (
+        <Alert tone="danger" className="text-xs">
+          {error}
+        </Alert>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-5 rounded-sm bg-brand-600" /> Mattina
           </span>
-        )}
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-5 rounded-sm bg-brand-300" /> Centrale
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-5 rounded-sm bg-brand-900" /> Sera
+          </span>
+          {multiTeam && (
+            <span className="text-neutral-400">· colori per team</span>
+          )}
+        </div>
+        <span className="text-neutral-400">
+          Trascina un turno o clicca una cella per modificarlo
+        </span>
       </div>
+
+      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-card">
+        <div style={{ minWidth }} className="text-xs">
+          {/* Week bands */}
+          <div
+            className="grid border-b border-brand-200 bg-brand-50"
+            style={{ gridTemplateColumns: cols }}
+          >
+            <div className="sticky left-0 z-10 border-r border-neutral-200 bg-brand-50 px-3 py-2 text-[11px] font-medium text-neutral-500">
+              Settimane
+            </div>
+            {bands.map((b) => (
+              <div
+                key={`${b.year}-${b.week}`}
+                className="border-l-2 border-brand-200 px-2 py-1.5"
+                style={{ gridColumn: b.gridColumn }}
+              >
+                <div className="font-semibold text-brand-800">{b.label}</div>
+                <div className="text-[10px] text-neutral-500">
+                  {b.range} · {b.coverage}% · {b.gaps} buchi · {b.hours}h
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Day header */}
+          <div
+            className="grid border-b border-neutral-200"
+            style={{ gridTemplateColumns: cols }}
+          >
+            <div className="sticky left-0 z-10 border-r border-neutral-200 bg-white px-3 py-2 font-medium text-neutral-500">
+              Operatore
+            </div>
+            {dates.map((d) => {
+              const weekend = dowIndex(d) >= 5;
+              const weekStart = dowIndex(d) === 0;
+              return (
+                <div
+                  key={d}
+                  className={`px-1 py-1.5 text-center ${
+                    weekend ? "bg-neutral-100" : "bg-white"
+                  } ${weekStart ? "border-l-2 border-brand-200" : "border-l border-neutral-100"}`}
+                >
+                  <div className="text-[10px] uppercase text-neutral-500">
+                    {dowShort(d)}
+                  </div>
+                  <div
+                    className={`text-sm font-semibold ${
+                      weekend ? "text-neutral-500" : "text-neutral-800"
+                    }`}
+                  >
+                    {Number(d.slice(8))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Operator rows */}
+          {planOps.map((op) => {
+            const oh = assignments
+              .filter((a) => a.operator_id === op.id)
+              .reduce((s, a) => s + assignmentHours(a), 0);
+            const target = op.daily_hours * 5 * 2;
+            const loadColor =
+              oh > target
+                ? "text-warning-700"
+                : oh < target - 8
+                  ? "text-neutral-400"
+                  : "text-neutral-500";
+            const hasEn = op.skills.some((s) => s.toLowerCase() === "english");
+
+            return (
+              <div
+                key={op.id}
+                className="grid border-b border-neutral-100"
+                style={{ gridTemplateColumns: cols, minHeight: 32 }}
+              >
+                <div className="sticky left-0 z-10 flex items-center gap-2 border-r border-neutral-200 bg-white px-2 py-1">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[10px] font-semibold text-brand-800">
+                    {initials(op.name)}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1 truncate font-medium text-neutral-800">
+                      <span className="truncate">{op.name}</span>
+                      {hasEn && (
+                        <Badge tone="brand" className="rounded px-1 py-0 text-[9px]">
+                          EN
+                        </Badge>
+                      )}
+                    </div>
+                    <div className={`text-[10px] tabular-nums ${loadColor}`}>
+                      {oh}h / {target}h
+                    </div>
+                  </div>
+                </div>
+                {dates.map((d) => {
+                  const a = cellOf(op.id, d);
+                  const ab = absenceOf(op.id, d);
+                  const closed =
+                    !multiTeam && isClosedDay(primaryTeam, d);
+                  // multi-team: closed if ALL plan teams closed that day
+                  const allClosed =
+                    multiTeam &&
+                    planTeams.every((t) => t.service_hours[DOW_KEYS[dowIndex(d)]] == null);
+                  const isClosed = closed || allClosed;
+                  const key = `${op.id}|${d}`;
+                  const isHover = hover === key;
+                  const weekStart = dowIndex(d) === 0;
+                  const weekend = dowIndex(d) >= 5;
+                  const chip = ab ? ABS_CHIP[ab.type] : null;
+
+                  return (
+                    <div
+                      key={d}
+                      className={`relative cursor-pointer ${
+                        weekStart ? "border-l-2 border-brand-200" : "border-l border-neutral-100"
+                      } ${
+                        isHover
+                          ? "bg-brand-100"
+                          : isClosed
+                            ? "bg-neutral-50"
+                            : weekend
+                              ? "bg-neutral-100/60"
+                              : "bg-white"
+                      }`}
+                      style={
+                        isHover
+                          ? { boxShadow: "inset 0 0 0 2px var(--tw-shadow-color, oklch(0.455 0.098 297))" }
+                          : undefined
+                      }
+                      onClick={(ev) => openEditor(ev, op.id, d)}
+                      onDragOver={(ev) => {
+                        ev.preventDefault();
+                        if (drag && hover !== key) setHover(key);
+                      }}
+                      onDragLeave={() => {
+                        if (hover === key) setHover(null);
+                      }}
+                      onDrop={(ev) => {
+                        ev.preventDefault();
+                        move(op.id, d);
+                      }}
+                    >
+                      {a && (
+                        (() => {
+                          const g = shiftGeometry(a, h0, span);
+                          const dragging =
+                            drag?.opId === op.id && drag.date === d;
+                          const cls = multiTeam
+                            ? `${teamTint(a.team_id)} text-white`
+                            : bandClass(a.start_hour);
+                          return (
+                            <div
+                              draggable
+                              onDragStart={(ev) => {
+                                ev.dataTransfer.effectAllowed = "move";
+                                setDrag({ opId: op.id, date: d });
+                                setEditing(null);
+                              }}
+                              onDragEnd={() => {
+                                setDrag(null);
+                                setHover(null);
+                              }}
+                              onClick={(ev) => ev.stopPropagation()}
+                              className={`absolute top-1 bottom-1 flex items-center overflow-hidden rounded px-1 text-[10px] font-semibold ${cls}`}
+                              style={{
+                                left: `${g.left}%`,
+                                width: `${g.width}%`,
+                                opacity: dragging ? 0.35 : 1,
+                              }}
+                              title={`${a.start_hour}–${a.end_hour}${
+                                multiTeam ? ` · ${teamName(a.team_id)}` : ""
+                              }`}
+                            >
+                              <span className="truncate">
+                                {a.start_hour}–{a.end_hour}
+                              </span>
+                              {g.breakLeft != null && (
+                                <span
+                                  className="absolute top-0 bottom-0 w-0.5 bg-white/50"
+                                  style={{ left: `${g.breakLeft}%` }}
+                                />
+                              )}
+                            </div>
+                          );
+                        })()
+                      )}
+                      {!a && chip && (
+                        <div
+                          className="absolute inset-0.5 flex items-center justify-center rounded"
+                          style={{
+                            backgroundImage:
+                              "repeating-linear-gradient(135deg, transparent, transparent 3px, rgb(0 0 0 / 0.04) 3px, rgb(0 0 0 / 0.04) 6px)",
+                          }}
+                        >
+                          <span
+                            className={`rounded px-1 py-0.5 text-[9px] font-semibold ${chip.className}`}
+                          >
+                            {chip.code}
+                          </span>
+                        </div>
+                      )}
+                      {!a && !chip && isClosed && (
+                        <div className="flex h-full items-center justify-center">
+                          <span className="h-1 w-1 rounded-full bg-neutral-300" />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+
+          {/* Gap footer */}
+          <div
+            className="grid border-t border-neutral-200 bg-neutral-50"
+            style={{ gridTemplateColumns: cols }}
+          >
+            <div className="sticky left-0 z-10 border-r border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-medium text-neutral-500">
+              Ore mancanti
+            </div>
+            {stats.map((s) => {
+              const closed =
+                (!multiTeam && isClosedDay(primaryTeam, s.date)) ||
+                (multiTeam &&
+                  planTeams.every(
+                    (t) => t.service_hours[DOW_KEYS[dowIndex(s.date)]] == null,
+                  ));
+              const m = s.missing;
+              const weekStart = dowIndex(s.date) === 0;
+              let gapBg = "bg-success-50 text-success-700";
+              if (closed) gapBg = "bg-neutral-50 text-neutral-400";
+              else if (m === 0) gapBg = "bg-success-50 text-success-700";
+              else if (m <= 3) gapBg = "bg-warning-50 text-warning-700";
+              else if (m <= 7) gapBg = "bg-warning-100 text-warning-800";
+              else gapBg = "bg-danger-50 text-danger-800";
+              return (
+                <div
+                  key={s.date}
+                  className={`px-1 py-1.5 text-center text-[11px] font-semibold tabular-nums ${gapBg} ${
+                    weekStart ? "border-l-2 border-brand-200" : "border-l border-neutral-100"
+                  }`}
+                >
+                  {closed ? "–" : m}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
       {errors.length > 0 && (
-        <Alert tone="danger" className="text-xs space-y-1">
+        <Alert tone="danger" className="space-y-1 text-xs">
           <div className="font-semibold">Violazioni</div>
           {errors.map((v, i) => (
-            <div key={i}>{formatDate(v.date)} — {v.code}: {v.detail}</div>
+            <div key={i}>
+              {formatDate(v.date)} — {v.code}: {v.detail}
+            </div>
           ))}
         </Alert>
       )}
       {warnings.length > 0 && (
-        <Alert tone="warning" className="text-xs space-y-1">
+        <Alert tone="warning" className="space-y-1 text-xs">
           <div className="font-semibold">Straordinari da confermare</div>
           {warnings.map((v, i) => (
-            <div key={i}>{formatDate(v.date)} — {v.code}: {v.detail}</div>
+            <div key={i}>
+              {formatDate(v.date)} — {v.code}: {v.detail}
+            </div>
           ))}
         </Alert>
       )}
       {validation && validation.gaps.length > 0 && (
-        <Alert tone="warning" className="text-xs space-y-1">
+        <Alert tone="warning" className="space-y-1 text-xs">
           <div className="font-semibold">Buchi di copertura</div>
           {validation.gaps.map((g, i) => (
-            <div key={i}>{formatDate(g.date)} {g.hour}:00 {teamName(g.team_id)} — mancano {g.missing}
-              {g.missing_skill > 0 && `, ${g.missing_skill} bilingue`}</div>
+            <div key={i}>
+              {formatDate(g.date)} {g.hour}:00 {teamName(g.team_id)} — mancano {g.missing}
+              {g.missing_skill > 0 && `, ${g.missing_skill} bilingue`}
+            </div>
           ))}
         </Alert>
       )}
-      <Card>
-        <div className="overflow-x-auto">
-          <table className="text-sm border-collapse">
-            <thead>
-              <tr>
-                <th className="border border-neutral-200 bg-neutral-50 px-3 py-2 text-left font-medium text-neutral-500 sticky left-0 z-10">Operatore</th>
-                {dates.map((d) => (
-                  <th key={d} className="border border-neutral-200 bg-neutral-50 px-3 py-2 font-medium text-neutral-500">{formatDateShort(d)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {planOps.map((op) => (
-                <tr key={op.id}>
-                  <td className="border border-neutral-200 bg-white px-3 py-2 font-medium text-neutral-800 whitespace-nowrap sticky left-0 z-10">{op.name}</td>
-                  {dates.map((d) => {
-                    const a = cellOf(op.id, d);
-                    return (
-                      <td key={d} className="border border-neutral-200 px-1.5 py-1.5 cursor-pointer align-middle min-w-28 whitespace-nowrap
-                          transition-colors hover:bg-neutral-100"
-                        onClick={() => openEditor(op.id, d)}>
-                        {a && (
-                          <div className={`rounded-md px-2 py-1.5 text-center font-medium text-white ${teamTint(a.team_id)}`}>
-                            {`${a.start_hour}-${a.end_hour}${a.break_hour != null ? ` (☕${a.break_hour})` : ""}`}
-                            {/* Team name only earns its space when the plan spans more than one. */}
-                            {detail.plan.team_ids.length > 1 && (
-                              <span className="ml-1 opacity-80">{teamName(a.team_id)}</span>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+
       {editing && (
-        <Card title={`${planOps.find((o) => o.id === editing.opId)?.name ?? ""} — ${formatDate(editing.date)}`}>
-          <div className="flex gap-3 items-end flex-wrap">
-            <label className="w-40 text-xs text-neutral-600">Team
-              <Select className="mt-1" value={draft.team_id}
-                onChange={(e) => setDraft({ ...draft, team_id: Number(e.target.value) })}
-                options={detail.plan.team_ids.map((id) => ({ value: id, label: String(teamName(id)) }))} />
-            </label>
-            <label className="w-20 text-xs text-neutral-600">Inizio
-              <Input type="number" min={0} max={23} className="mt-1"
-                value={draft.start_hour}
-                onChange={(e) => setDraft({ ...draft, start_hour: Number(e.target.value) })} />
-            </label>
-            <label className="w-24 text-xs text-neutral-600">Durata
-              <Select className="mt-1" value={draft.duration}
-                onChange={(e) => setDraft({ ...draft, duration: Number(e.target.value) })}
-                options={[4, 6, 8].map((h) => ({ value: h, label: `${h}h` }))} />
-            </label>
-            {draft.duration === 8 && (
-              <label className="w-28 text-xs text-neutral-600">Pausa dopo
-                <Select className="mt-1" value={draft.break_offset}
-                  onChange={(e) => setDraft({ ...draft, break_offset: Number(e.target.value) })}
-                  options={[3, 4, 5].map((h) => ({ value: h, label: `${h}h` }))} />
+        <Popover
+          x={editing.x}
+          y={editing.y}
+          onDismiss={() => setEditing(null)}
+        >
+          <div className="space-y-2.5">
+            <div>
+              <div className="font-semibold text-neutral-900">
+                {planOps.find((o) => o.id === editing.opId)?.name}
+              </div>
+              <div className="text-[11px] text-neutral-500">
+                {dowShort(editing.date)} {Number(editing.date.slice(8))}{" "}
+                {formatDate(editing.date).slice(3)}
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {presets.map((p) => {
+                const on = draft.start_hour === p.s && draft.duration === p.d;
+                return (
+                  <button
+                    key={p.name}
+                    type="button"
+                    onClick={() => applyDraft(false, p.s, p.d)}
+                    className={`rounded-lg border px-1.5 py-1.5 text-left ${
+                      on
+                        ? "border-brand-600 bg-brand-600 text-white"
+                        : "border-brand-200 bg-brand-50 text-brand-800"
+                    }`}
+                  >
+                    <div className="text-[10px] font-semibold">{p.name}</div>
+                    <div className="text-[9px] opacity-80">
+                      {p.s}–{p.s + p.d + (p.d === 8 ? 1 : 0)}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            {multiTeam && (
+              <label className="block text-xs text-neutral-600">
+                Team
+                <Select
+                  className="mt-1"
+                  value={draft.team_id}
+                  onChange={(e) =>
+                    setDraft({ ...draft, team_id: Number(e.target.value) })
+                  }
+                  options={detail.plan.team_ids.map((id) => ({
+                    value: id,
+                    label: String(teamName(id)),
+                  }))}
+                />
               </label>
             )}
-            <Button size="sm" onClick={() => applyDraft(false)}>Imposta</Button>
-            <Button size="sm" variant="danger" onClick={() => applyDraft(true)}>Rimuovi</Button>
-            <Button size="sm" variant="secondary" onClick={() => setEditing(null)}>Annulla</Button>
+            <div className="flex gap-2">
+              <label className="flex-1 text-xs text-neutral-600">
+                Inizio
+                <Input
+                  type="number"
+                  min={0}
+                  max={23}
+                  className="mt-1"
+                  value={draft.start_hour}
+                  onChange={(e) =>
+                    setDraft({ ...draft, start_hour: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label className="flex-1 text-xs text-neutral-600">
+                Durata
+                <Select
+                  className="mt-1"
+                  value={draft.duration}
+                  onChange={(e) =>
+                    setDraft({ ...draft, duration: Number(e.target.value) })
+                  }
+                  options={[4, 6, 8].map((h) => ({ value: h, label: `${h}h` }))}
+                />
+              </label>
+            </div>
+            <div className="flex gap-1.5 pt-0.5">
+              <Button size="sm" onClick={() => applyDraft(false)}>
+                Imposta
+              </Button>
+              <Button size="sm" variant="danger" onClick={() => applyDraft(true)}>
+                Rimuovi
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setEditing(null)}>
+                Annulla
+              </Button>
+            </div>
           </div>
-        </Card>
+        </Popover>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
-import { Alert, Button, Input } from "./ui";
+import { Alert, Button, Icon, Input } from "./ui";
 
 interface Msg { role: "user" | "assistant"; content: string }
 interface PendingAction { id: number; tool_name: string; payload: Record<string, unknown> }
@@ -57,7 +57,9 @@ export default function ChatPanel() {
     return () => window.removeEventListener("chat-prefill", handler);
   }, []);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView(); }, [messages, pending, open]);
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView();
+  }, [messages, pending, open]);
 
   const send = async () => {
     if (!input.trim() || busy) return;
@@ -67,11 +69,16 @@ export default function ChatPanel() {
     setBusy(true);
     try {
       const res = await api<{ reply: string; pending_actions: PendingAction[] }>(
-        "/assistant/chat", { method: "POST", body: JSON.stringify({ messages: next }) });
+        "/assistant/chat",
+        { method: "POST", body: JSON.stringify({ messages: next }) },
+      );
       setMessages((m) => [...m, { role: "assistant", content: res.reply }]);
       setPending((p) => [...p, ...res.pending_actions]);
     } catch (e) {
-      setMessages((m) => [...m, { role: "assistant", content: `Errore: ${(e as Error).message}` }]);
+      setMessages((m) => [
+        ...m,
+        { role: "assistant", content: `Errore: ${(e as Error).message}` },
+      ]);
     } finally {
       setBusy(false);
     }
@@ -81,15 +88,27 @@ export default function ChatPanel() {
     if (resolving !== null) return;
     setResolving(action.id);
     try {
-      await api(`/assistant/actions/${action.id}/${ok ? "confirm" : "reject"}`, { method: "POST" });
+      await api(`/assistant/actions/${action.id}/${ok ? "confirm" : "reject"}`, {
+        method: "POST",
+      });
       setPending((p) => p.filter((a) => a.id !== action.id));
       const label = ACTION_LABELS[action.tool_name] ?? action.tool_name;
-      setMessages((m) => [...m, { role: "assistant",
-        content: ok ? `✅ Eseguito: ${label}` : `❌ Annullato: ${label}` }]);
+      setMessages((m) => [
+        ...m,
+        {
+          role: "assistant",
+          content: ok ? `✅ Eseguito: ${label}` : `❌ Annullato: ${label}`,
+        },
+      ]);
     } catch (e) {
       const label = ACTION_LABELS[action.tool_name] ?? action.tool_name;
-      setMessages((m) => [...m, { role: "assistant",
-        content: `⚠️ Errore su ${label}: ${(e as Error).message}` }]);
+      setMessages((m) => [
+        ...m,
+        {
+          role: "assistant",
+          content: `⚠️ Errore su ${label}: ${(e as Error).message}`,
+        },
+      ]);
     } finally {
       setResolving(null);
     }
@@ -98,32 +117,43 @@ export default function ChatPanel() {
   return (
     <>
       {open && (
-        <div className="fixed bottom-24 right-6 z-50 flex w-[380px] max-w-[calc(100vw-3rem)]
-            h-[600px] max-h-[calc(100vh-8rem)] flex-col overflow-hidden rounded-2xl
-            border border-neutral-200 bg-white shadow-elevated">
+        <div
+          className="fixed bottom-24 right-6 z-50 flex w-[340px] max-w-[calc(100vw-3rem)]
+            flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-elevated"
+          style={{ height: "min(420px, calc(100vh - 8rem))" }}
+        >
           <div className="flex items-center justify-between bg-brand-600 px-4 py-3 text-white">
             <div>
               <div className="font-semibold">Assistente</div>
               <div className="text-xs text-brand-100">Dati, turni e alert</div>
             </div>
-            <button onClick={() => setOpen(false)} aria-label="Chiudi assistente"
+            <button
+              onClick={() => setOpen(false)}
+              aria-label="Chiudi assistente"
               className="rounded-md p-1 text-brand-100 transition-colors hover:bg-brand-700 hover:text-white
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-              <CloseIcon />
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <Icon name="close" size={16} />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto p-3 space-y-2 text-sm">
+          <div className="flex-1 space-y-2 overflow-y-auto p-3 text-sm">
             {messages.length === 0 && (
-              <p className="text-neutral-400 text-xs">
+              <p className="text-xs text-neutral-400">
                 Chiedimi di inserire dati, generare turni o spiegare gli alert.
               </p>
             )}
             {messages.map((m, i) => (
-              <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[85%] rounded-2xl px-3 py-2 whitespace-pre-wrap ${
-                  m.role === "user"
-                    ? "bg-brand-600 text-white rounded-br-sm"
-                    : "bg-neutral-100 text-neutral-900 rounded-bl-sm"}`}>
+              <div
+                key={i}
+                className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
+              >
+                <div
+                  className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 ${
+                    m.role === "user"
+                      ? "rounded-br-sm bg-brand-600 text-white"
+                      : "rounded-bl-sm bg-neutral-100 text-neutral-900"
+                  }`}
+                >
                   {m.content}
                 </div>
               </div>
@@ -139,16 +169,29 @@ export default function ChatPanel() {
                     if (val === null) return null;
                     return (
                       <div key={k}>
-                        <span className="text-warning-700">{FIELD_LABELS[k] ?? k}:</span> {val}
+                        <span className="text-warning-700">{FIELD_LABELS[k] ?? k}:</span>{" "}
+                        {val}
                       </div>
                     );
                   })}
                 </div>
                 <div className="flex gap-2 pt-0.5">
-                  <Button variant="primary" size="sm" disabled={resolving !== null}
-                    onClick={() => resolve(a, true)}>Conferma</Button>
-                  <Button variant="danger" size="sm" disabled={resolving !== null}
-                    onClick={() => resolve(a, false)}>Rifiuta</Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={resolving !== null}
+                    onClick={() => resolve(a, true)}
+                  >
+                    Conferma
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={resolving !== null}
+                    onClick={() => resolve(a, false)}
+                  >
+                    Rifiuta
+                  </Button>
                 </div>
               </Alert>
             ))}
@@ -163,41 +206,37 @@ export default function ChatPanel() {
             )}
             <div ref={bottomRef} />
           </div>
-          <div className="border-t border-neutral-200 p-2 flex gap-2 items-center">
+          <div className="flex items-center gap-2 border-t border-neutral-200 p-2">
             <div className="flex-1">
-              <Input value={input} placeholder="Scrivi…" onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && send()} />
+              <Input
+                value={input}
+                placeholder="Scrivi…"
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && send()}
+              />
             </div>
-            <Button onClick={send} disabled={busy} className="h-9 w-9 shrink-0 rounded-full p-0">→</Button>
+            <Button
+              onClick={send}
+              disabled={busy}
+              className="h-9 w-9 shrink-0 rounded-full p-0"
+              aria-label="Invia"
+            >
+              <Icon name="send" size={15} />
+            </Button>
           </div>
         </div>
       )}
-      <button onClick={() => setOpen((v) => !v)} aria-expanded={open}
+      <button
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
         aria-label={open ? "Chiudi assistente" : "Apri assistente"}
-        className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full
+        className="fixed bottom-6 right-6 z-50 flex h-12 w-12 items-center justify-center rounded-full
           bg-brand-600 text-white shadow-elevated transition-colors hover:bg-brand-700
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600
-          focus-visible:ring-offset-2">
-        {open ? <CloseIcon /> : <ChatIcon />}
+          focus-visible:ring-offset-2"
+      >
+        {open ? <Icon name="close" size={18} /> : <Icon name="chat" size={18} />}
       </button>
     </>
-  );
-}
-
-function ChatIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
-      strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true">
-      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
-      strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
-      <path d="M18 6 6 18M6 6l12 12" />
-    </svg>
   );
 }
