@@ -6,6 +6,7 @@ import {
   Card,
   Icon,
   Input,
+  PageScroll,
   Select,
 } from "../components/ui";
 import { dowIndex, serviceWindow } from "../lib/planMath";
@@ -187,7 +188,7 @@ export default function CoveragePage() {
     }));
 
   return (
-    <div className="space-y-4">
+    <PageScroll className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-neutral-900">Coperture minime</h1>
@@ -457,6 +458,6 @@ export default function CoveragePage() {
           </Card>
         )}
       </div>
-    </div>
+    </PageScroll>
   );
 }

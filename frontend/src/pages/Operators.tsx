@@ -8,6 +8,7 @@ import {
   Checkbox,
   Icon,
   Input,
+  PageScroll,
   Select,
 } from "../components/ui";
 import { initials } from "../lib/format";
@@ -124,7 +125,7 @@ export default function Operators() {
   };
 
   return (
-    <div className="space-y-4">
+    <PageScroll className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-neutral-900">Operatori</h1>
@@ -352,6 +353,6 @@ export default function Operators() {
           </Card>
         )}
       </div>
-    </div>
+    </PageScroll>
   );
 }

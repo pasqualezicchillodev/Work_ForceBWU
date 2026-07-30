@@ -30,6 +30,8 @@ export type { KpiCardProps } from "./KpiCard";
 export { Segmented } from "./Segmented";
 export type { SegmentedProps, SegmentedOption } from "./Segmented";
 
+export { PageScroll } from "./PageScroll";
+
 export { Popover } from "./Popover";
 export type { PopoverProps } from "./Popover";
 

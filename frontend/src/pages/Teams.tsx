@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Operator, Team } from "../api/client";
-import { Alert, Button, Card, Icon, Input } from "../components/ui";
+import { Alert, Button, Card, Icon, Input, PageScroll } from "../components/ui";
 import { initials } from "../lib/format";
 
 const DAYS: [string, string][] = [
@@ -69,7 +69,7 @@ export default function Teams() {
   };
 
   return (
-    <div className="space-y-4">
+    <PageScroll className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-neutral-900">Team</h1>
@@ -221,6 +221,6 @@ export default function Teams() {
           </Card>
         )}
       </div>
-    </div>
+    </PageScroll>
   );
 }

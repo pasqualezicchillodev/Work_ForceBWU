@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import { Alert, Button, Card, Input } from "../components/ui";
+import { Alert, Button, Card, Input, PageScroll } from "../components/ui";
 
 interface AssistantSettings {
   provider: string;
@@ -74,7 +74,7 @@ export default function Settings() {
   };
 
   return (
-    <div className="space-y-4">
+    <PageScroll className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold text-neutral-900">Impostazioni</h1>
         <p className="mt-0.5 text-sm text-neutral-500">
@@ -133,6 +133,6 @@ export default function Settings() {
           <Button onClick={save}>{saveLabel}</Button>
         </div>
       </Card>
-    </div>
+    </PageScroll>
   );
 }

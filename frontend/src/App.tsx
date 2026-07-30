@@ -41,7 +41,10 @@ export default function App() {
           ))}
         </div>
       </nav>
-      <main className="flex-1 overflow-auto px-5 pb-10 pt-[18px]">
+      {/* The shell itself never scrolls: pages own their scroll containers, so
+          PlanDetail can give the schedule grid the full remaining height.
+          Ordinary pages wrap their content in <PageScroll>. */}
+      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <Outlet />
       </main>
       <ChatPanel />

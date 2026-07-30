@@ -9,6 +9,7 @@ import {
   Icon,
   Input,
   KpiCard,
+  PageScroll,
   Popover,
 } from "../components/ui";
 import { formatDayMonth } from "../lib/format";
@@ -93,7 +94,7 @@ export default function Plans() {
   };
 
   return (
-    <div className="space-y-5">
+    <PageScroll className="space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold text-neutral-900">Piani turni</h1>
@@ -284,6 +285,6 @@ export default function Plans() {
           </div>
         </Popover>
       )}
-    </div>
+    </PageScroll>
   );
 }

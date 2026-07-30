@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Absence,
   api,
@@ -83,6 +83,8 @@ export default function ScheduleGrid({
   const [error, setError] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ opId: number; date: string } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  const [focusCell, setFocusCell] = useState<{ row: number; col: number } | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setAssignments(detail.assignments);
@@ -90,6 +92,7 @@ export default function ScheduleGrid({
     setEditing(null);
     setValidation(null);
     setError(null);
+    setFocusCell(null);
   }, [detail]);
 
   useEffect(() => {
@@ -143,11 +146,72 @@ export default function ScheduleGrid({
     setDirty(true);
   };
 
-  const openEditor = (ev: React.MouseEvent, opId: number, date: string) => {
+  /**
+   * Roving tabindex over the operator × day matrix: exactly one cell is in the
+   * tab order, arrows move within the grid. `null` means "never focused yet",
+   * in which case the first cell carries tabIndex 0.
+   */
+  const focusAt = (row: number, col: number) => {
+    const r = Math.max(0, Math.min(planOps.length - 1, row));
+    const c = Math.max(0, Math.min(dates.length - 1, col));
+    setFocusCell({ row: r, col: c });
+    const el = gridRef.current?.querySelector<HTMLElement>(`[data-cell="${r}:${c}"]`);
+    el?.focus();
+    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+
+  const onCellKeyDown = (
+    ev: React.KeyboardEvent<HTMLDivElement>,
+    row: number,
+    col: number,
+    opId: number,
+    date: string,
+  ) => {
+    const keys: Record<string, [number, number]> = {
+      ArrowRight: [row, col + 1],
+      ArrowLeft: [row, col - 1],
+      ArrowDown: [row + 1, col],
+      ArrowUp: [row - 1, col],
+      Home: [row, 0],
+      End: [row, dates.length - 1],
+      PageUp: [0, col],
+      PageDown: [planOps.length - 1, col],
+    };
+    const target = keys[ev.key];
+    if (target) {
+      ev.preventDefault();
+      focusAt(target[0], target[1]);
+      return;
+    }
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      openEditor(ev.currentTarget, opId, date);
+      return;
+    }
+    if (ev.key === "Delete" || ev.key === "Backspace") {
+      if (!cellOf(opId, date)) return;
+      ev.preventDefault();
+      markDirty(
+        assignments.filter((a) => !(a.operator_id === opId && a.date === date)),
+      );
+    }
+  };
+
+  const closeEditor = () => {
+    setEditing(null);
+    if (focusCell) focusAt(focusCell.row, focusCell.col);
+  };
+
+  /** Anchors the editor to a cell element, whichever way it was reached. */
+  const openEditor = (anchor: HTMLElement, opId: number, date: string) => {
     if (isClosedDay(primaryTeam, date) && !multiTeam) return;
     const cur = cellOf(opId, date);
     const op = planOps.find((o) => o.id === opId);
-    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const r = anchor.getBoundingClientRect();
+    setFocusCell({
+      row: planOps.findIndex((o) => o.id === opId),
+      col: dates.indexOf(date),
+    });
     setDraft(
       cur
         ? {
@@ -177,7 +241,7 @@ export default function ScheduleGrid({
     );
     if (remove) {
       markDirty(rest);
-      setEditing(null);
+      closeEditor();
       return;
     }
     const hasBreak = duration === 8;
@@ -194,7 +258,7 @@ export default function ScheduleGrid({
         break_hour,
       },
     ]);
-    setEditing(null);
+    closeEditor();
   };
 
   const save = async () => {
@@ -219,6 +283,9 @@ export default function ScheduleGrid({
       onChanged();
     } catch (e) {
       setError((e as Error).message);
+      // The alert above tells the user what happened; rethrowing lets the page
+      // know the edits are still unsaved so it doesn't navigate away from them.
+      throw e;
     }
   };
 
@@ -253,14 +320,14 @@ export default function ScheduleGrid({
   const cols = `200px repeat(${dates.length}, minmax(0, 1fr))`;
 
   return (
-    <div className="space-y-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
       {error && (
-        <Alert tone="danger" className="text-xs">
+        <Alert tone="danger" className="shrink-0 text-xs">
           {error}
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-neutral-600">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-5 rounded-sm bg-brand-600" /> Mattina
@@ -272,73 +339,88 @@ export default function ScheduleGrid({
             <span className="h-2.5 w-5 rounded-sm bg-brand-900" /> Sera
           </span>
           {multiTeam && (
-            <span className="text-neutral-400">· colori per team</span>
+            <span className="text-neutral-500">· colori per team</span>
           )}
         </div>
-        <span className="text-neutral-400">
-          Trascina un turno o clicca una cella per modificarlo
+        <span className="text-neutral-500">
+          Trascina un turno, oppure usa le frecce e Invio da tastiera
         </span>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-card">
-        <div style={{ minWidth }} className="text-xs">
-          {/* Week bands */}
-          <div
-            className="grid border-b border-brand-200 bg-brand-50"
-            style={{ gridTemplateColumns: cols }}
-          >
-            <div className="sticky left-0 z-10 border-r border-neutral-200 bg-brand-50 px-3 py-2 text-[11px] font-medium text-neutral-500">
-              Settimane
-            </div>
-            {bands.map((b) => (
-              <div
-                key={`${b.year}-${b.week}`}
-                className="border-l-2 border-brand-200 px-2 py-1.5"
-                style={{ gridColumn: b.gridColumn }}
-              >
-                <div className="font-semibold text-brand-800">{b.label}</div>
-                <div className="text-[10px] text-neutral-500">
-                  {b.range} · {b.coverage}% · {b.gaps} buchi · {b.hours}h
-                </div>
+      {/* The only scroll container on the page: the grid keeps its own headers
+          pinned instead of letting the page carry them out of view.
+          z-index scale — 0 cells · 10 operator column · 20 header/footer rows ·
+          30 the corners that are both. Popover sits above all of it at 40/50. */}
+      <div
+        ref={gridRef}
+        data-grid-scroll
+        className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 bg-white shadow-card"
+      >
+        <div style={{ minWidth }} className="text-xs" role="grid"
+          aria-label="Turni per operatore e giorno"
+          aria-rowcount={planOps.length}
+          aria-colcount={dates.length}>
+          {/* Week bands + day header, pinned together so the second row never
+              needs a hand-computed top offset. */}
+          <div className="sticky top-0 z-20">
+            <div
+              className="grid border-b border-brand-200 bg-brand-50"
+              style={{ gridTemplateColumns: cols }}
+            >
+              <div className="sticky left-0 z-30 border-r border-neutral-200 bg-brand-50 px-3 py-2 text-[11px] font-medium text-neutral-600">
+                Settimane
               </div>
-            ))}
-          </div>
-
-          {/* Day header */}
-          <div
-            className="grid border-b border-neutral-200"
-            style={{ gridTemplateColumns: cols }}
-          >
-            <div className="sticky left-0 z-10 border-r border-neutral-200 bg-white px-3 py-2 font-medium text-neutral-500">
-              Operatore
-            </div>
-            {dates.map((d) => {
-              const weekend = dowIndex(d) >= 5;
-              const weekStart = dowIndex(d) === 0;
-              return (
+              {bands.map((b) => (
                 <div
-                  key={d}
-                  className={`px-1 py-1.5 text-center ${
-                    weekend ? "bg-neutral-100" : "bg-white"
-                  } ${weekStart ? "border-l-2 border-brand-200" : "border-l border-neutral-100"}`}
+                  key={`${b.year}-${b.week}`}
+                  className="border-l-2 border-brand-200 bg-brand-50 px-2 py-1.5"
+                  style={{ gridColumn: b.gridColumn }}
                 >
-                  <div className="text-[10px] uppercase text-neutral-500">
-                    {dowShort(d)}
-                  </div>
-                  <div
-                    className={`text-sm font-semibold ${
-                      weekend ? "text-neutral-500" : "text-neutral-800"
-                    }`}
-                  >
-                    {Number(d.slice(8))}
+                  <div className="font-semibold text-brand-800">{b.label}</div>
+                  <div className="text-[10px] text-neutral-600">
+                    {b.range} · {b.coverage}% · {b.gaps} buchi · {b.hours}h
                   </div>
                 </div>
-              );
-            })}
+              ))}
+            </div>
+
+            <div
+              className="grid border-b border-neutral-200"
+              style={{ gridTemplateColumns: cols }}
+              role="row"
+            >
+              <div className="sticky left-0 z-30 border-r border-neutral-200 bg-white px-3 py-2 font-medium text-neutral-600">
+                Operatore
+              </div>
+              {dates.map((d) => {
+                const weekend = dowIndex(d) >= 5;
+                const weekStart = dowIndex(d) === 0;
+                return (
+                  <div
+                    key={d}
+                    role="columnheader"
+                    className={`px-1 py-1.5 text-center ${
+                      weekend ? "bg-neutral-100" : "bg-white"
+                    } ${weekStart ? "border-l-2 border-brand-200" : "border-l border-neutral-100"}`}
+                  >
+                    <div className="text-[10px] uppercase text-neutral-600">
+                      {dowShort(d)}
+                    </div>
+                    <div
+                      className={`text-sm font-semibold ${
+                        weekend ? "text-neutral-600" : "text-neutral-800"
+                      }`}
+                    >
+                      {Number(d.slice(8))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Operator rows */}
-          {planOps.map((op) => {
+          {planOps.map((op, row) => {
             const oh = assignments
               .filter((a) => a.operator_id === op.id)
               .reduce((s, a) => s + assignmentHours(a), 0);
@@ -347,17 +429,21 @@ export default function ScheduleGrid({
               oh > target
                 ? "text-warning-700"
                 : oh < target - 8
-                  ? "text-neutral-400"
-                  : "text-neutral-500";
+                  ? "text-neutral-500"
+                  : "text-neutral-600";
             const hasEn = op.skills.some((s) => s.toLowerCase() === "english");
 
             return (
               <div
                 key={op.id}
+                role="row"
                 className="grid border-b border-neutral-100"
                 style={{ gridTemplateColumns: cols, minHeight: 32 }}
               >
-                <div className="sticky left-0 z-10 flex items-center gap-2 border-r border-neutral-200 bg-white px-2 py-1">
+                <div
+                  role="rowheader"
+                  className="sticky left-0 z-10 flex items-center gap-2 border-r border-neutral-200 bg-white px-2 py-1"
+                >
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[10px] font-semibold text-brand-800">
                     {initials(op.name)}
                   </span>
@@ -375,7 +461,7 @@ export default function ScheduleGrid({
                     </div>
                   </div>
                 </div>
-                {dates.map((d) => {
+                {dates.map((d, col) => {
                   const a = cellOf(op.id, d);
                   const ab = absenceOf(op.id, d);
                   const closed =
@@ -390,11 +476,28 @@ export default function ScheduleGrid({
                   const weekStart = dowIndex(d) === 0;
                   const weekend = dowIndex(d) >= 5;
                   const chip = ab ? ABS_CHIP[ab.type] : null;
+                  const isTabStop = focusCell
+                    ? focusCell.row === row && focusCell.col === col
+                    : row === 0 && col === 0;
+                  const state = a
+                    ? `turno ${a.start_hour}:00–${a.end_hour}:00`
+                    : chip
+                      ? `assenza ${chip.code}`
+                      : isClosed
+                        ? "giorno di chiusura"
+                        : "nessun turno";
 
                   return (
                     <div
                       key={d}
-                      className={`relative cursor-pointer ${
+                      role="gridcell"
+                      data-cell={`${row}:${col}`}
+                      tabIndex={isTabStop ? 0 : -1}
+                      aria-label={`${op.name}, ${formatDate(d)}, ${state}`}
+                      onKeyDown={(ev) => onCellKeyDown(ev, row, col, op.id, d)}
+                      onFocus={() => setFocusCell({ row, col })}
+                      className={`relative cursor-pointer focus-visible:outline-none
+                      focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600 ${
                         weekStart ? "border-l-2 border-brand-200" : "border-l border-neutral-100"
                       } ${
                         isHover
@@ -410,7 +513,7 @@ export default function ScheduleGrid({
                           ? { boxShadow: "inset 0 0 0 2px var(--tw-shadow-color, oklch(0.455 0.098 297))" }
                           : undefined
                       }
-                      onClick={(ev) => openEditor(ev, op.id, d)}
+                      onClick={(ev) => openEditor(ev.currentTarget, op.id, d)}
                       onDragOver={(ev) => {
                         ev.preventDefault();
                         if (drag && hover !== key) setHover(key);
@@ -494,12 +597,14 @@ export default function ScheduleGrid({
             );
           })}
 
-          {/* Gap footer */}
+          {/* Gap footer, pinned to the bottom of the viewport: the running
+              total is only useful while you can still see the cells it sums. */}
           <div
-            className="grid border-t border-neutral-200 bg-neutral-50"
+            role="row"
+            className="sticky bottom-0 z-20 grid border-t border-neutral-200 bg-neutral-50"
             style={{ gridTemplateColumns: cols }}
           >
-            <div className="sticky left-0 z-10 border-r border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-medium text-neutral-500">
+            <div className="sticky left-0 z-30 border-r border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-medium text-neutral-600">
               Ore mancanti
             </div>
             {stats.map((s) => {
@@ -512,7 +617,7 @@ export default function ScheduleGrid({
               const m = s.missing;
               const weekStart = dowIndex(s.date) === 0;
               let gapBg = "bg-success-50 text-success-700";
-              if (closed) gapBg = "bg-neutral-50 text-neutral-400";
+              if (closed) gapBg = "bg-neutral-50 text-neutral-500";
               else if (m === 0) gapBg = "bg-success-50 text-success-700";
               else if (m <= 3) gapBg = "bg-warning-50 text-warning-700";
               else if (m <= 7) gapBg = "bg-warning-100 text-warning-800";
@@ -532,50 +637,57 @@ export default function ScheduleGrid({
         </div>
       </div>
 
-      {errors.length > 0 && (
-        <Alert tone="danger" className="space-y-1 text-xs">
-          <div className="font-semibold">Violazioni</div>
-          {errors.map((v, i) => (
-            <div key={i}>
-              {formatDate(v.date)} — {v.code}: {v.detail}
-            </div>
-          ))}
-        </Alert>
-      )}
-      {warnings.length > 0 && (
-        <Alert tone="warning" className="space-y-1 text-xs">
-          <div className="font-semibold">Straordinari da confermare</div>
-          {warnings.map((v, i) => (
-            <div key={i}>
-              {formatDate(v.date)} — {v.code}: {v.detail}
-            </div>
-          ))}
-        </Alert>
-      )}
-      {validation && validation.gaps.length > 0 && (
-        <Alert tone="warning" className="space-y-1 text-xs">
-          <div className="font-semibold">Buchi di copertura</div>
-          {validation.gaps.map((g, i) => (
-            <div key={i}>
-              {formatDate(g.date)} {g.hour}:00 {teamName(g.team_id)} — mancano {g.missing}
-              {g.missing_skill > 0 && `, ${g.missing_skill} bilingue`}
-            </div>
-          ))}
-        </Alert>
+      {/* Validation feedback lives outside the scroll container and is capped:
+          a long list must not push the grid off the screen. */}
+      {(errors.length > 0 || warnings.length > 0 || (validation?.gaps.length ?? 0) > 0) && (
+        <div className="max-h-28 shrink-0 space-y-2 overflow-auto">
+          {errors.length > 0 && (
+            <Alert tone="danger" className="space-y-1 text-xs">
+              <div className="font-semibold">Violazioni</div>
+              {errors.map((v, i) => (
+                <div key={i}>
+                  {formatDate(v.date)} — {v.code}: {v.detail}
+                </div>
+              ))}
+            </Alert>
+          )}
+          {warnings.length > 0 && (
+            <Alert tone="warning" className="space-y-1 text-xs">
+              <div className="font-semibold">Straordinari da confermare</div>
+              {warnings.map((v, i) => (
+                <div key={i}>
+                  {formatDate(v.date)} — {v.code}: {v.detail}
+                </div>
+              ))}
+            </Alert>
+          )}
+          {validation && validation.gaps.length > 0 && (
+            <Alert tone="warning" className="space-y-1 text-xs">
+              <div className="font-semibold">Buchi di copertura</div>
+              {validation.gaps.map((g, i) => (
+                <div key={i}>
+                  {formatDate(g.date)} {g.hour}:00 {teamName(g.team_id)} — mancano{" "}
+                  {g.missing}
+                  {g.missing_skill > 0 && `, ${g.missing_skill} bilingue`}
+                </div>
+              ))}
+            </Alert>
+          )}
+        </div>
       )}
 
       {editing && (
         <Popover
           x={editing.x}
           y={editing.y}
-          onDismiss={() => setEditing(null)}
+          onDismiss={closeEditor}
         >
           <div className="space-y-2.5">
             <div>
               <div className="font-semibold text-neutral-900">
                 {planOps.find((o) => o.id === editing.opId)?.name}
               </div>
-              <div className="text-[11px] text-neutral-500">
+              <div className="text-[11px] text-neutral-600">
                 {dowShort(editing.date)} {Number(editing.date.slice(8))}{" "}
                 {formatDate(editing.date).slice(3)}
               </div>
@@ -651,7 +763,7 @@ export default function ScheduleGrid({
               <Button size="sm" variant="danger" onClick={() => applyDraft(true)}>
                 Rimuovi
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => setEditing(null)}>
+              <Button size="sm" variant="secondary" onClick={closeEditor}>
                 Annulla
               </Button>
             </div>

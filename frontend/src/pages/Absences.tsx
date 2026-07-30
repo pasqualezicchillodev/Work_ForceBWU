@@ -7,6 +7,7 @@ import {
   Card,
   Icon,
   Input,
+  PageScroll,
   Select,
 } from "../components/ui";
 import { formatDate, initials, monthName } from "../lib/format";
@@ -113,7 +114,7 @@ export default function Absences() {
   const opName = (id: number) => operators.find((o) => o.id === id)?.name ?? id;
 
   return (
-    <div className="space-y-4">
+    <PageScroll className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-neutral-900">Assenze</h1>
@@ -331,6 +332,6 @@ export default function Absences() {
           </div>
         )}
       </div>
-    </div>
+    </PageScroll>
   );
 }
