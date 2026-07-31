@@ -615,11 +615,12 @@ export default function ScheduleGrid({
                                 opacity: dragging ? 0.35 : 1,
                               }}
                               title={`${a.start_hour}–${a.end_hour}${
-                                multiTeam ? ` · ${teamName(a.team_id)}` : ""
-                              }`}
+                                a.break_hour != null ? ` (☕ ${a.break_hour})` : ""
+                              }${multiTeam ? ` · ${teamName(a.team_id)}` : ""}`}
                             >
                               <span className="truncate">
                                 {a.start_hour}–{a.end_hour}
+                                {a.break_hour != null && ` ☕${a.break_hour}`}
                               </span>
                               {g.breakLeft != null && (
                                 <span
