@@ -85,7 +85,10 @@ export default function ScheduleGrid({
   const [hover, setHover] = useState<string | null>(null);
   const [focusCell, setFocusCell] = useState<{ row: number; col: number } | null>(null);
   const [legendOpen, setLegendOpen] = useState<{ x: number; y: number } | null>(null);
+  /** Index into `bands`: only this week's columns are rendered at a time. */
+  const [weekIdx, setWeekIdx] = useState(0);
   const gridRef = useRef<HTMLDivElement>(null);
+  const wheelLock = useRef(false);
 
   useEffect(() => {
     setAssignments(detail.assignments);
@@ -94,6 +97,7 @@ export default function ScheduleGrid({
     setValidation(null);
     setError(null);
     setFocusCell(null);
+    setWeekIdx(0);
   }, [detail]);
 
   useEffect(() => {
@@ -116,6 +120,22 @@ export default function ScheduleGrid({
     hoursByDate[a.date] = (hoursByDate[a.date] ?? 0) + assignmentHours(a);
   }
   const bands = weekBands(dates, stats, hoursByDate);
+
+  // Only one ISO week is rendered at a time: prev/next buttons and a wheel
+  // gesture move `weekIdx`, everything else below slices `dates`/`stats` to
+  // that band's range so the grid never squeezes multiple weeks to fit.
+  const activeIdx = Math.min(weekIdx, Math.max(0, bands.length - 1));
+  const activeBand = bands[activeIdx];
+  const weekStartIdx = activeBand ? activeBand.startCol - 2 : 0;
+  const weekDates = activeBand
+    ? dates.slice(weekStartIdx, weekStartIdx + activeBand.span)
+    : dates;
+  const weekStats = activeBand
+    ? stats.slice(weekStartIdx, weekStartIdx + activeBand.span)
+    : stats;
+  const canPrevWeek = activeIdx > 0;
+  const canNextWeek = activeIdx < bands.length - 1;
+  const goToWeek = (idx: number) => setWeekIdx(Math.max(0, Math.min(bands.length - 1, idx)));
 
   const teamName = (id: number) => teams.find((t) => t.id === id)?.name ?? id;
   const teamTint = (id: number) =>
@@ -154,7 +174,7 @@ export default function ScheduleGrid({
    */
   const focusAt = (row: number, col: number) => {
     const r = Math.max(0, Math.min(planOps.length - 1, row));
-    const c = Math.max(0, Math.min(dates.length - 1, col));
+    const c = Math.max(0, Math.min(weekDates.length - 1, col));
     setFocusCell({ row: r, col: c });
     const el = gridRef.current?.querySelector<HTMLElement>(`[data-cell="${r}:${c}"]`);
     el?.focus();
@@ -174,7 +194,7 @@ export default function ScheduleGrid({
       ArrowDown: [row + 1, col],
       ArrowUp: [row - 1, col],
       Home: [row, 0],
-      End: [row, dates.length - 1],
+      End: [row, weekDates.length - 1],
       PageUp: [0, col],
       PageDown: [planOps.length - 1, col],
     };
@@ -211,7 +231,7 @@ export default function ScheduleGrid({
     const r = anchor.getBoundingClientRect();
     setFocusCell({
       row: planOps.findIndex((o) => o.id === opId),
-      col: dates.indexOf(date),
+      col: weekDates.indexOf(date),
     });
     setDraft(
       cur
@@ -318,8 +338,25 @@ export default function ScheduleGrid({
   };
 
   const DAY_MIN = 56;
-  const minWidth = 200 + dates.length * DAY_MIN;
-  const cols = `200px repeat(${dates.length}, minmax(${DAY_MIN}px, 1fr))`;
+  const weekLen = weekDates.length || 7;
+  const minWidth = 200 + weekLen * DAY_MIN;
+  const cols = `200px repeat(${weekLen}, minmax(${DAY_MIN}px, 1fr))`;
+
+  /** Two-finger horizontal swipe / shift-scroll changes week. Ignored while
+   * the week itself overflows (narrow viewport): native scroll wins there so
+   * it doesn't fight the user trying to see the rest of the current week. */
+  const onGridWheel = (ev: React.WheelEvent<HTMLDivElement>) => {
+    const el = gridRef.current;
+    if (!el || el.scrollWidth > el.clientWidth + 1) return;
+    if (Math.abs(ev.deltaX) <= Math.abs(ev.deltaY) || Math.abs(ev.deltaX) < 24) return;
+    ev.preventDefault();
+    if (wheelLock.current) return;
+    wheelLock.current = true;
+    goToWeek(activeIdx + (ev.deltaX > 0 ? 1 : -1));
+    setTimeout(() => {
+      wheelLock.current = false;
+    }, 380);
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -352,12 +389,13 @@ export default function ScheduleGrid({
         <div
           ref={gridRef}
           data-grid-scroll
+          onWheel={onGridWheel}
           className="h-full overflow-auto rounded-xl border border-neutral-200 bg-white shadow-card"
         >
         <div style={{ minWidth }} className="text-xs" role="grid"
           aria-label="Turni per operatore e giorno"
           aria-rowcount={planOps.length}
-          aria-colcount={dates.length}>
+          aria-colcount={weekDates.length}>
           {/* Week bands + day header, pinned together so the second row never
               needs a hand-computed top offset. */}
           <div className="sticky top-0 z-20">
@@ -365,21 +403,46 @@ export default function ScheduleGrid({
               className="grid border-b border-brand-200 bg-brand-50"
               style={{ gridTemplateColumns: cols }}
             >
-              <div className="sticky left-0 z-30 border-r border-neutral-200 bg-brand-50 px-3 py-2 text-[11px] font-medium text-neutral-600">
-                Settimane
-              </div>
-              {bands.map((b) => (
-                <div
-                  key={`${b.year}-${b.week}`}
-                  className="border-l-2 border-brand-200 bg-brand-50 px-2 py-1.5"
-                  style={{ gridColumn: b.gridColumn }}
+              <div className="sticky left-0 z-30 flex items-center justify-center gap-1 border-r border-neutral-200 bg-brand-50 px-2 py-1.5">
+                <button
+                  type="button"
+                  onClick={() => goToWeek(activeIdx - 1)}
+                  disabled={!canPrevWeek}
+                  aria-label="Settimana precedente"
+                  className="flex h-6 w-6 items-center justify-center rounded-full border
+                    border-brand-200 bg-white text-sm font-semibold text-brand-800
+                    transition-colors hover:bg-brand-100 focus-visible:outline-none
+                    focus-visible:ring-2 focus-visible:ring-brand-600
+                    disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
                 >
-                  <div className="font-semibold text-brand-800">{b.label}</div>
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToWeek(activeIdx + 1)}
+                  disabled={!canNextWeek}
+                  aria-label="Settimana successiva"
+                  className="flex h-6 w-6 items-center justify-center rounded-full border
+                    border-brand-200 bg-white text-sm font-semibold text-brand-800
+                    transition-colors hover:bg-brand-100 focus-visible:outline-none
+                    focus-visible:ring-2 focus-visible:ring-brand-600
+                    disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
+                >
+                  ›
+                </button>
+              </div>
+              {activeBand && (
+                <div
+                  className="border-l-2 border-brand-200 bg-brand-50 px-2 py-1.5"
+                  style={{ gridColumn: `2 / span ${weekLen}` }}
+                >
+                  <div className="font-semibold text-brand-800">{activeBand.label}</div>
                   <div className="text-[10px] text-neutral-600">
-                    {b.range} · {b.coverage}% · {b.gaps} buchi · {b.hours}h
+                    {activeBand.range} · {activeBand.coverage}% · {activeBand.gaps} buchi ·{" "}
+                    {activeBand.hours}h
                   </div>
                 </div>
-              ))}
+              )}
             </div>
 
             <div
@@ -390,7 +453,7 @@ export default function ScheduleGrid({
               <div className="sticky left-0 z-30 border-r border-neutral-200 bg-white px-3 py-2 font-medium text-neutral-600">
                 Operatore
               </div>
-              {dates.map((d) => {
+              {weekDates.map((d) => {
                 const weekend = dowIndex(d) >= 5;
                 const weekStart = dowIndex(d) === 0;
                 return (
@@ -459,7 +522,7 @@ export default function ScheduleGrid({
                     </div>
                   </div>
                 </div>
-                {dates.map((d, col) => {
+                {weekDates.map((d, col) => {
                   const a = cellOf(op.id, d);
                   const ab = absenceOf(op.id, d);
                   const closed =
@@ -605,7 +668,7 @@ export default function ScheduleGrid({
             <div className="sticky left-0 z-30 border-r border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-medium text-neutral-600">
               Ore mancanti
             </div>
-            {stats.map((s) => {
+            {weekStats.map((s) => {
               const closed =
                 (!multiTeam && isClosedDay(primaryTeam, s.date)) ||
                 (multiTeam &&
