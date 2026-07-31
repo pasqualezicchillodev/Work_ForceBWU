@@ -155,56 +155,53 @@ export default function PlanDetailPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Chrome band: everything that is not the work surface lives here and
-          stays under ~80px, so the grid below starts inside the first screen. */}
-      <div className="shrink-0 border-b border-neutral-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Link
-              to="/"
-              className="shrink-0 rounded text-xs text-neutral-600 hover:text-brand-700
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
-            >
-              Piani
-            </Link>
-            <span className="shrink-0 text-neutral-300" aria-hidden="true">
-              /
-            </span>
-            <h1 className="truncate text-[15px] font-semibold text-neutral-900">
-              {plan.name}
-            </h1>
-            <span className="shrink-0 whitespace-nowrap text-xs text-neutral-600">
-              {d0}–{d1} <span className="capitalize">{mese}</span>
-            </span>
-            <Badge
-              tone={plan.status === "solved" ? "success" : "neutral"}
-              className="shrink-0"
-            >
-              {plan.status === "solved" ? "Generato" : "Bozza"}
-            </Badge>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={run}
-              disabled={running}
-              className="gap-1.5"
-            >
-              <Icon name="refresh" size={14} />
-              {running ? "Generazione…" : "Rigenera"}
-            </Button>
-            <Button size="sm" onClick={save} disabled={!dirty || saving}>
-              {saving ? "Salvataggio…" : dirty ? "Salva" : "Salvato"}
-            </Button>
-          </div>
+      {/* Chrome band: everything that is not the work surface lives here, in a
+          single non-wrapping row (~44px), so the grid below always starts
+          inside the first screen regardless of window width or plan name
+          length. */}
+      <div className="flex shrink-0 flex-nowrap items-center gap-3 border-b border-neutral-200 bg-white px-5 py-2">
+        <div className="flex min-w-0 shrink items-center gap-2.5">
+          <Link
+            to="/"
+            className="shrink-0 rounded text-xs text-neutral-600 hover:text-brand-700
+              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+          >
+            Piani
+          </Link>
+          <span className="shrink-0 text-neutral-300" aria-hidden="true">
+            /
+          </span>
+          <h1 className="truncate text-[15px] font-semibold text-neutral-900">
+            {plan.name}
+          </h1>
+          <span className="hidden shrink-0 whitespace-nowrap text-xs text-neutral-600 xl:inline">
+            {d0}–{d1} <span className="capitalize">{mese}</span>
+          </span>
+          <Badge
+            tone={plan.status === "solved" ? "success" : "neutral"}
+            className="hidden shrink-0 lg:inline-flex"
+          >
+            {plan.status === "solved" ? "Generato" : "Bozza"}
+          </Badge>
         </div>
 
-        {kpi && (
-          <div className="border-t border-neutral-100">
-            <PlanVitals vitals={kpi} tab={tab} onTabChange={requestTab} />
-          </div>
-        )}
+        {kpi && <PlanVitals inline vitals={kpi} tab={tab} onTabChange={requestTab} />}
+
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={run}
+            disabled={running}
+            className="gap-1.5"
+          >
+            <Icon name="refresh" size={14} />
+            {running ? "Generazione…" : "Rigenera"}
+          </Button>
+          <Button size="sm" onClick={save} disabled={!dirty || saving}>
+            {saving ? "Salvataggio…" : dirty ? "Salva" : "Salvato"}
+          </Button>
+        </div>
       </div>
 
       {error && (

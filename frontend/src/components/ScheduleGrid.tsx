@@ -84,6 +84,7 @@ export default function ScheduleGrid({
   const [drag, setDrag] = useState<{ opId: number; date: string } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [focusCell, setFocusCell] = useState<{ row: number; col: number } | null>(null);
+  const [legendOpen, setLegendOpen] = useState<{ x: number; y: number } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -316,8 +317,9 @@ export default function ScheduleGrid({
     setHover(null);
   };
 
-  const minWidth = 200 + dates.length * 70;
-  const cols = `200px repeat(${dates.length}, minmax(0, 1fr))`;
+  const DAY_MIN = 56;
+  const minWidth = 200 + dates.length * DAY_MIN;
+  const cols = `200px repeat(${dates.length}, minmax(${DAY_MIN}px, 1fr))`;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -327,35 +329,31 @@ export default function ScheduleGrid({
         </Alert>
       )}
 
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-neutral-600">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-5 rounded-sm bg-brand-600" /> Mattina
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-5 rounded-sm bg-brand-300" /> Centrale
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-5 rounded-sm bg-brand-900" /> Sera
-          </span>
-          {multiTeam && (
-            <span className="text-neutral-500">· colori per team</span>
-          )}
-        </div>
-        <span className="text-neutral-500">
-          Trascina un turno, oppure usa le frecce e Invio da tastiera
-        </span>
-      </div>
-
       {/* The only scroll container on the page: the grid keeps its own headers
           pinned instead of letting the page carry them out of view.
           z-index scale — 0 cells · 10 operator column · 20 header/footer rows ·
           30 the corners that are both. Popover sits above all of it at 40/50. */}
-      <div
-        ref={gridRef}
-        data-grid-scroll
-        className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 bg-white shadow-card"
-      >
+      <div className="relative min-h-0 flex-1">
+        <button
+          type="button"
+          onClick={(ev) => {
+            const r = ev.currentTarget.getBoundingClientRect();
+            setLegendOpen({ x: Math.min(r.left, window.innerWidth - 240), y: r.bottom + 6 });
+          }}
+          aria-label="Legenda colori e scorciatoie da tastiera"
+          aria-expanded={legendOpen != null}
+          className="absolute right-2 top-2 z-40 flex h-6 w-6 items-center justify-center rounded-full
+            border border-neutral-200 bg-white text-[11px] font-semibold text-neutral-500 shadow-card
+            transition-colors hover:bg-neutral-50 hover:text-neutral-700
+            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+        >
+          ?
+        </button>
+        <div
+          ref={gridRef}
+          data-grid-scroll
+          className="h-full overflow-auto rounded-xl border border-neutral-200 bg-white shadow-card"
+        >
         <div style={{ minWidth }} className="text-xs" role="grid"
           aria-label="Turni per operatore e giorno"
           aria-rowcount={planOps.length}
@@ -635,7 +633,28 @@ export default function ScheduleGrid({
             })}
           </div>
         </div>
+        </div>
       </div>
+
+      {legendOpen && (
+        <Popover x={legendOpen.x} y={legendOpen.y} onDismiss={() => setLegendOpen(null)}>
+          <div className="space-y-2 text-xs text-neutral-600">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-5 rounded-sm bg-brand-600" /> Mattina
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-5 rounded-sm bg-brand-300" /> Centrale
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-5 rounded-sm bg-brand-900" /> Sera
+              </span>
+              {multiTeam && <span className="text-neutral-500">· colori per team</span>}
+            </div>
+            <p>Trascina un turno, oppure usa le frecce e Invio da tastiera.</p>
+          </div>
+        </Popover>
+      )}
 
       {/* Validation feedback lives outside the scroll container and is capped:
           a long list must not push the grid off the screen. */}

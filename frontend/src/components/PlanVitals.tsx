@@ -26,6 +26,8 @@ type Props = {
   vitals: PlanVitalsData;
   tab: PlanTab;
   onTabChange: (tab: PlanTab) => void;
+  /** Omit own padding/gap-to-siblings when embedded in a shared chrome row. */
+  inline?: boolean;
 };
 
 /** Same thresholds the plan uses everywhere for coverage health. */
@@ -40,7 +42,7 @@ function coverageBar(coverage: number) {
  * grid below is the actual work surface, so the numbers get a strip and the
  * details they used to show inline move into popovers.
  */
-export default function PlanVitals({ vitals, tab, onTabChange }: Props) {
+export default function PlanVitals({ vitals, tab, onTabChange, inline }: Props) {
   const [open, setOpen] = useState<{ kind: "gaps" | "soft"; x: number; y: number } | null>(
     null,
   );
@@ -57,7 +59,13 @@ export default function PlanVitals({ vitals, tab, onTabChange }: Props) {
     .slice(0, 5);
 
   return (
-    <div className="flex items-center gap-3 px-5 py-1.5">
+    <div
+      className={
+        inline
+          ? "flex min-w-0 flex-1 items-center gap-3"
+          : "flex items-center gap-3 px-5 py-1.5"
+      }
+    >
       <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden text-xs">
         <Metric label="Copertura">
           <span className="font-semibold tabular-nums text-neutral-900">
