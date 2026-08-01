@@ -79,9 +79,57 @@ def test_set_coverage_nonexistent_team(client, monkeypatch):
                       json={"messages": [{"role": "user", "content": "imposta copertura"}]}).json()
     action_id = res["pending_actions"][0]["id"]
     confirmed = client.post(f"/api/assistant/actions/{action_id}/confirm")
-    assert confirmed.status_code == 200
-    assert "error" in confirmed.json()["result"]
+    assert confirmed.status_code == 400            # non più un finto 200
+    assert "inesistente" in confirmed.json()["detail"]
     assert client.get("/api/coverage").json() == []
+    # l'azione è fallita, non "pending": una seconda conferma non la ri-esegue
+    assert client.post(f"/api/assistant/actions/{action_id}/confirm").status_code == 409
+
+
+def test_confirm_unknown_tool_fails_loudly(client, monkeypatch):
+    # is_write() filtra sui nomi in TOOLS, quindi il chat-loop non crea mai una
+    # pending_action per un tool_name non riconosciuto. Il caso da coprire è una
+    # PendingAction già presente con un tool_name disallineato dalla TOOLS list
+    # (es. dopo un deploy che rinomina/rimuove un tool) che arriva a /confirm.
+    configure(client)
+    from app.db import get_db
+    from app.models import PendingAction
+    db_gen = client.app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    action = PendingAction(tool_name="add_week", payload={"plan_id": 1})
+    db.add(action)
+    db.commit()
+    action_id = action.id
+    db.close()
+
+    confirmed = client.post(f"/api/assistant/actions/{action_id}/confirm")
+    assert confirmed.status_code == 400
+    assert "sconosciuto" in confirmed.json()["detail"]
+
+
+def test_confirm_unexpected_error_does_not_mark_confirmed(client, monkeypatch):
+    # Un'eccezione che non sia né ValidationError né ToolError (es. un errore DB
+    # inatteso) deve comunque risultare in un fallimento visibile, non in un
+    # "confirmed" silenzioso: copre il ramo `except Exception` di _fail.
+    configure(client)
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [{"id": "t1", "name": "create_operator", "input": {
+            "name": "Maria", "daily_hours": 8, "skills": ["english"], "team_ids": []}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "aggiungi Maria"}]}).json()
+    action_id = res["pending_actions"][0]["id"]
+
+    def boom(name, args, db):
+        raise RuntimeError("db esploso")
+    monkeypatch.setattr("app.routers.assistant.execute_write", boom)
+
+    confirmed = client.post(f"/api/assistant/actions/{action_id}/confirm")
+    assert confirmed.status_code == 500
+    assert client.get("/api/operators").json() == []
+    # l'azione è "failed", non più "pending": una nuova conferma non la ri-esegue
+    assert client.post(f"/api/assistant/actions/{action_id}/confirm").status_code == 409
 
 
 def test_reject_action(client, monkeypatch):

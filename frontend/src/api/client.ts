@@ -5,7 +5,16 @@ export async function api<T>(path: string, opts?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json" },
     ...opts,
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) {
+    const text = await res.text();
+    let detail: string | undefined;
+    try {
+      detail = JSON.parse(text)?.detail;
+    } catch {
+      // corpo non-JSON: si usa il testo grezzo sotto
+    }
+    throw new Error(typeof detail === "string" ? detail : text);
+  }
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
