@@ -106,6 +106,11 @@ def execute_read(name: str, args: dict, db):
     return {"error": f"tool sconosciuto: {name}"}
 
 
+class ToolError(Exception):
+    """Fallimento di un tool write che deve essere visibile all'utente, non incassato
+    come se l'azione fosse riuscita."""
+
+
 def execute_write(name: str, args: dict, db) -> dict:
     if name == "create_operator":
         op = Operator(**OperatorIn(**args).model_dump())
@@ -122,7 +127,7 @@ def execute_write(name: str, args: dict, db) -> dict:
         return {"created": "absence"}
     if name == "set_coverage":
         if not db.get(Team, args["team_id"]):
-            return {"error": "team inesistente"}
+            raise ToolError("team inesistente")
         from app.routers.coverage import upsert
         upsert(db, CoverageIn(**args))
         db.commit()
@@ -130,4 +135,4 @@ def execute_write(name: str, args: dict, db) -> dict:
     if name == "run_plan":
         from app.routers.plans import run_plan
         return run_plan(args["plan_id"], db)
-    return {"error": f"tool sconosciuto: {name}"}
+    raise ToolError(f"tool sconosciuto: {name}")

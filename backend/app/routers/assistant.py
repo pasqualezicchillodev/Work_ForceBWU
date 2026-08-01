@@ -6,7 +6,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from app.assistant import providers
-from app.assistant.tools import TOOLS, execute_read, execute_write, is_write
+from app.assistant.tools import TOOLS, ToolError, execute_read, execute_write, is_write
 from app.db import get_db
 from app.models import PendingAction, Setting
 
@@ -73,13 +73,27 @@ def _get_pending(db: Session, action_id: int) -> PendingAction:
     return action
 
 
+def _fail(db: Session, action: PendingAction, message: str, code: int) -> None:
+    """Segna l'azione come fallita invece di lasciarla 'pending' o marcarla
+    'confirmed' su un'esecuzione che in realtà non è riuscita."""
+    db.rollback()
+    db.refresh(action)
+    action.status = "failed"
+    db.commit()
+    raise HTTPException(code, message)
+
+
 @router.post("/actions/{action_id}/confirm")
 def confirm_action(action_id: int, db: Session = Depends(get_db)):
     action = _get_pending(db, action_id)
     try:
         result = execute_write(action.tool_name, action.payload, db)
     except ValidationError as e:
-        raise HTTPException(400, f"Payload azione non valido: {e}")
+        _fail(db, action, f"Payload azione non valido: {e}", 400)
+    except ToolError as e:
+        _fail(db, action, str(e), 400)
+    except Exception:
+        _fail(db, action, "Errore durante l'esecuzione dell'azione", 500)
     action.status = "confirmed"
     db.commit()
     return {"result": result}
