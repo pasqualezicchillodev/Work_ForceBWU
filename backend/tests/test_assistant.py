@@ -123,6 +123,36 @@ def test_list_plans_hides_internal_config(client, monkeypatch):
         assert banned not in blob
 
 
+def test_extend_plan_via_assistant(client, monkeypatch):
+    # Riproduce il bug report: "aggiungi una settimana a un piano esistente"
+    # deve davvero spostare end_date, non solo dichiararlo fatto.
+    configure(client)
+    team_id = client.post("/api/teams", json={
+        "name": "Support", "service_hours": {"mon": [9, 18]}}).json()["id"]
+    client.post("/api/operators", json={
+        "name": "Anna", "daily_hours": 8, "skills": ["english"], "team_ids": [team_id]})
+    client.post("/api/coverage", json={
+        "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 1})
+    plan = client.post("/api/plans", json={"name": "W32", "team_ids": [team_id],
+                "start_date": "2026-08-03", "end_date": "2026-08-03"}).json()
+    client.post(f"/api/plans/{plan['id']}/run")
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [{"id": "t1", "name": "extend_plan",
+                                       "input": {"plan_id": plan["id"], "weeks": 1}}]},
+        {"text": "Ho preparato l'estensione del piano: conferma per procedere.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat", json={
+        "messages": [{"role": "user", "content": "aggiungi una settimana al piano W32"}]}).json()
+    action_id = res["pending_actions"][0]["id"]
+    # prima della conferma il piano non è ancora cambiato
+    assert client.get(f"/api/plans/{plan['id']}").json()["plan"]["end_date"] == "2026-08-03"
+
+    confirmed = client.post(f"/api/assistant/actions/{action_id}/confirm")
+    assert confirmed.status_code == 200
+    assert client.get(f"/api/plans/{plan['id']}").json()["plan"]["end_date"] == "2026-08-10"
+
+
 def test_sanitize_alerts_translates_reason_codes():
     import json as _json
     from app.assistant.tools import sanitize_alerts

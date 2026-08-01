@@ -63,6 +63,7 @@ class SolveResult:
     assignments: list = field(default_factory=list)
     gaps: list = field(default_factory=list)
     soft_report: dict = field(default_factory=dict)
+    unpinned: list = field(default_factory=list)
 
 
 def is_absent(op_id, day, start_hour, end_hour, absences) -> bool:
@@ -76,7 +77,7 @@ def is_absent(op_id, day, start_hour, end_hour, absences) -> bool:
     return False
 
 
-def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
+def solve_plan(operators, absences, coverage, catalog, rules, pinned=()) -> SolveResult:
     model = cp_model.CpModel()
     dates = sorted({s.date for s in catalog})
     slots_by_date = defaultdict(list)
@@ -94,6 +95,20 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
             if is_absent(op.id, s.date, s.start_hour, s.end_hour, absences):
                 continue
             x[(op.id, i)] = model.NewBoolVar(f"x_{op.id}_{i}")
+
+    # turni da tenere fissi (es. estensione di un piano già risolto): forziamo a 1
+    # la variabile dello slot corrispondente, se esiste ancora nel nuovo catalogo.
+    # Se un'assegnazione non è più agganciabile (operatore diventato assente, ore
+    # cambiate, ...) finisce in `unpinned` invece di sparire in silenzio.
+    slot_of = {(s.team_id, s.date, s.start_hour, s.end_hour, s.break_hour): i
+               for i, s in enumerate(catalog)}
+    unpinned = []
+    for a in pinned:
+        i = slot_of.get((a.team_id, a.date, a.start_hour, a.end_hour, a.break_hour))
+        if i is not None and (a.operator_id, i) in x:
+            model.Add(x[(a.operator_id, i)] == 1)
+        else:
+            unpinned.append(a)
 
     def op_slot_vars(op_id, day):
         return [(i, x[(op_id, i)]) for i in slots_by_date.get(day, []) if (op_id, i) in x]
@@ -253,4 +268,4 @@ def solve_plan(operators, absences, coverage, catalog, rules) -> SolveResult:
                                     if wh_terms else 0),
     }
     return SolveResult(status=solver.StatusName(status), assignments=assignments,
-                       gaps=gaps, soft_report=soft_report)
+                       gaps=gaps, soft_report=soft_report, unpinned=unpinned)

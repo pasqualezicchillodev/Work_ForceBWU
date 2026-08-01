@@ -10,6 +10,7 @@ const ACTION_LABELS: Record<string, string> = {
   create_absence: "Registra assenza",
   set_coverage: "Imposta copertura",
   run_plan: "Genera turni",
+  extend_plan: "Estendi piano",
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -30,6 +31,7 @@ const FIELD_LABELS: Record<string, string> = {
   required_skill: "Richiesti con competenza",
   skill: "Competenza",
   plan_id: "Piano",
+  weeks: "Settimane",
 };
 
 function fieldValue(value: unknown): string | null {

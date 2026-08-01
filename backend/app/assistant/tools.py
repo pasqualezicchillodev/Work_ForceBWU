@@ -80,6 +80,13 @@ TOOLS = [
          ["team_id", "date", "hour", "required"]), "write": True},
     {"name": "run_plan", "description": "Genera (o rigenera) i turni di un piano.",
      "parameters": _obj({"plan_id": {"type": "integer"}}, ["plan_id"]), "write": True},
+    {"name": "extend_plan",
+     "description": ("Aggiunge una o più settimane a un piano esistente: estende il "
+                      "periodo, ricopia la copertura dell'ultima settimana sulle nuove "
+                      "date e rigenera i turni tenendo fissi quelli già presenti."),
+     "parameters": _obj({"plan_id": {"type": "integer"},
+                         "weeks": {"type": "integer", "description": "default 1"}},
+                        ["plan_id"]), "write": True},
 ]
 
 _WRITE = {t["name"] for t in TOOLS if t["write"]}
@@ -130,4 +137,8 @@ def execute_write(name: str, args: dict, db) -> dict:
     if name == "run_plan":
         from app.routers.plans import run_plan
         return run_plan(args["plan_id"], db)
+    if name == "extend_plan":
+        from app.routers.plans import extend_plan
+        from app.schemas import PlanExtendIn
+        return extend_plan(args["plan_id"], PlanExtendIn(weeks=args.get("weeks", 1)), db)
     return {"error": f"tool sconosciuto: {name}"}

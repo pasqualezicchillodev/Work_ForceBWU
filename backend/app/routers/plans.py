@@ -1,10 +1,12 @@
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Absence, Assignment, CoverageRequirement, Operator, Plan, Team
 from app.rules import DEFAULT_RULES
-from app.schemas import AssignmentIn, AssignmentOut, PlanIn, PlanOut
+from app.schemas import AssignmentIn, AssignmentOut, CoverageIn, PlanExtendIn, PlanIn, PlanOut
 from app.solver.catalog import generate_catalog
 from app.solver.diagnostics import diagnose_gaps, soft_alerts
 from app.solver.engine import AbsenceData, AssignmentData, CoverageData, OperatorData, solve_plan
@@ -82,14 +84,14 @@ def delete_plan(plan_id: int, db: Session = Depends(get_db)):
     db.commit()
 
 
-@router.post("/{plan_id}/run")
-def run_plan(plan_id: int, db: Session = Depends(get_db)):
-    plan = get_plan_or_404(db, plan_id)
+def solve_and_store(db: Session, plan: Plan, pinned=()) -> dict:
+    """Risolve `plan` e salva il risultato. `pinned` sono assegnazioni da tenere
+    fisse (es. i turni già confermati di un piano che si sta estendendo)."""
     rules = {**DEFAULT_RULES, **plan.rules}
     teams, operators, absences, coverage = load_solver_inputs(db, plan)
     durations = sorted({o.daily_hours for o in operators}) or rules["shift_durations"]
     catalog = generate_catalog(teams, plan.start_date, plan.end_date, durations)
-    result = solve_plan(operators, absences, coverage, catalog, rules)
+    result = solve_plan(operators, absences, coverage, catalog, rules, pinned=pinned)
     db.query(Assignment).filter_by(plan_id=plan.id).delete()
     for a in result.assignments:
         db.add(Assignment(plan_id=plan.id, operator_id=a.operator_id, team_id=a.team_id,
@@ -101,7 +103,55 @@ def run_plan(plan_id: int, db: Session = Depends(get_db)):
     plan.status = "solved"
     db.commit()
     return {"status": result.status, "assignments": len(result.assignments),
-            "alerts": plan.alerts, "soft_report": plan.soft_report}
+            "alerts": plan.alerts, "soft_report": plan.soft_report,
+            "unpinned": len(result.unpinned)}
+
+
+@router.post("/{plan_id}/run")
+def run_plan(plan_id: int, db: Session = Depends(get_db)):
+    plan = get_plan_or_404(db, plan_id)
+    return solve_and_store(db, plan)
+
+
+@router.post("/{plan_id}/extend")
+def extend_plan(plan_id: int, data: PlanExtendIn, db: Session = Depends(get_db)):
+    from app.routers.coverage import upsert
+
+    plan = get_plan_or_404(db, plan_id)
+    old_end = plan.end_date
+    days = 7 * data.weeks
+    new_end = old_end + timedelta(days=days)
+
+    # copia la copertura dell'ultima settimana sulle nuove date: senza, la
+    # settimana aggiunta resterebbe senza turni (il solver genera solo dove
+    # c'è un CoverageRequirement).
+    last_week = (db.query(CoverageRequirement)
+                 .filter(CoverageRequirement.team_id.in_(plan.team_ids),
+                         CoverageRequirement.date > old_end - timedelta(days=7),
+                         CoverageRequirement.date <= old_end)
+                 .all())
+    existing_dates = {(c.team_id, c.date, c.hour) for c in
+                       db.query(CoverageRequirement)
+                       .filter(CoverageRequirement.team_id.in_(plan.team_ids),
+                               CoverageRequirement.date > old_end,
+                               CoverageRequirement.date <= new_end).all()}
+    copied = 0
+    for k in range(1, data.weeks + 1):
+        offset = timedelta(days=7 * k)
+        for c in last_week:
+            new_date = c.date + offset
+            if (c.team_id, new_date, c.hour) in existing_dates:
+                continue  # non sovrascrivere copertura già configurata manualmente
+            upsert(db, CoverageIn(team_id=c.team_id, date=new_date, hour=c.hour,
+                                  required=c.required, required_skill=c.required_skill,
+                                  skill=c.skill))
+            copied += 1
+    db.commit()
+
+    plan.end_date = new_end
+    pinned = [a for a in db_assignments_as_data(db, plan.id) if a.date <= old_end]
+    result = solve_and_store(db, plan, pinned=pinned)
+    return {**result, "extended_to": new_end.isoformat(), "coverage_copied": copied}
 
 
 @router.put("/{plan_id}/assignments")

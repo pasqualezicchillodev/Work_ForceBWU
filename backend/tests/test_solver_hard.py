@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from app.rules import DEFAULT_RULES
 from app.solver.catalog import ShiftSlot, generate_catalog
-from app.solver.engine import AbsenceData, CoverageData, OperatorData, solve_plan
+from app.solver.engine import AbsenceData, AssignmentData, CoverageData, OperatorData, solve_plan
 
 MON = date(2026, 8, 3)  # lunedì
 
@@ -147,3 +147,24 @@ def test_two_eight_hour_operators_stagger_breaks_to_cover_lunch():
     breaks = {a.break_hour for a in r.assignments}
     assert len(breaks) == 2          # pause a ore diverse
     assert r.gaps == []              # nessun buco: le pause si coprono a vicenda
+
+
+def test_pinned_assignment_is_kept_even_without_coverage_need():
+    # Nessuna copertura richiesta: senza pinning il solver non aggiungerebbe MAI
+    # questo turno (extra_penalty penalizza ogni turno inutile). Il fatto che
+    # compaia comunque prova che il pin forza la variabile, non che coincide
+    # per caso con la scelta ottima.
+    a = AssignmentData(operator_id=1, team_id=1, date=MON, start_hour=9, end_hour=17)
+    r = solve_plan([op()], [], [], [slot(MON)], DEFAULT_RULES, pinned=[a])
+    assert r.assignments == [a]
+    assert r.unpinned == []
+
+
+def test_unmatched_pinned_assignment_reported_not_dropped_silently():
+    # Il turno pinnato punta a un team che non esiste più nel catalogo (es. il
+    # piano è stato riconfigurato): non deve sparire senza traccia, deve finire
+    # in `unpinned`.
+    a = AssignmentData(operator_id=1, team_id=99, date=MON, start_hour=9, end_hour=17)
+    r = solve_plan([op()], [], [], [slot(MON)], DEFAULT_RULES, pinned=[a])
+    assert r.assignments == []
+    assert r.unpinned == [a]

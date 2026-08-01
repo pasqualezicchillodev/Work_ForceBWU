@@ -84,6 +84,10 @@ class PlanOut(PlanIn):
     created_at: datetime
 
 
+class PlanExtendIn(BaseModel):
+    weeks: int = Field(default=1, ge=1, le=8)
+
+
 class AssignmentIn(BaseModel):
     operator_id: int
     team_id: int
