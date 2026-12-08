@@ -23,6 +23,12 @@ class OperatorIn(BaseModel):
     team_ids: list[int] = []
 
 
+class TeamAssignIn(BaseModel):
+    operator_ids: list[int] = Field(min_length=1)
+    team_id: int
+    remove: bool = False
+
+
 class OperatorOut(OperatorIn):
     model_config = ConfigDict(from_attributes=True)
     id: int

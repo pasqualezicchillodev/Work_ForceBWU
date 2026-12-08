@@ -23,6 +23,10 @@ const empty = {
   team_ids: [] as number[],
 };
 
+const GRID_COLS = "auto minmax(0,1.6fr) 0.7fr 0.9fr 0.7fr minmax(0,1.2fr) auto";
+const ROW_CHECKBOX =
+  "mr-3 h-4 w-4 rounded border-neutral-300 accent-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
+
 const DAILY_HOURS_OPTIONS = [
   { value: 4, label: "4" },
   { value: 6, label: "6" },
@@ -36,6 +40,9 @@ export default function Operators() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(true);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [batchTeam, setBatchTeam] = useState<number | "">("");
+  const [batchMsg, setBatchMsg] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<{
     imported: number;
     errors: string[];
@@ -106,6 +113,35 @@ export default function Operators() {
       skills: f.skills.includes(s) ? f.skills.filter((x) => x !== s) : [...f.skills, s],
     }));
 
+  const toggleSelected = (id: number) =>
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const allSelected = operators.length > 0 && selected.size === operators.length;
+
+  const assignBatch = async (remove: boolean) => {
+    if (batchTeam === "") return;
+    setError(null);
+    setBatchMsg(null);
+    try {
+      await api("/operators/assign-team", {
+        method: "POST",
+        body: JSON.stringify({ operator_ids: [...selected], team_id: batchTeam, remove }),
+      });
+      const team = teams.find((t) => t.id === batchTeam)?.name;
+      setBatchMsg(
+        `${selected.size} operatori ${remove ? "tolti dal" : "assegnati al"} team ${team}`,
+      );
+      setSelected(new Set());
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   const importCsv = async (file: File) => {
     setError(null);
     setImportResult(null);
@@ -164,6 +200,39 @@ export default function Operators() {
       </div>
 
       {error && <Alert tone="danger">{error}</Alert>}
+      {batchMsg && <p className="text-xs text-neutral-600">{batchMsg}</p>}
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm">
+          <span className="font-medium text-brand-800">{selected.size} selezionati</span>
+          <Select
+            className="w-auto"
+            aria-label="Team"
+            value={batchTeam}
+            onChange={(e) => setBatchTeam(e.target.value === "" ? "" : Number(e.target.value))}
+          >
+            <option value="">Scegli un team…</option>
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </Select>
+          <Button size="sm" disabled={batchTeam === ""} onClick={() => assignBatch(false)}>
+            Assegna al team
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={batchTeam === ""}
+            onClick={() => assignBatch(true)}
+          >
+            Togli dal team
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+            Annulla selezione
+          </Button>
+        </div>
+      )}
       {importResult && (
         <p className="text-xs text-neutral-600">
           Importate {importResult.imported} righe
@@ -176,10 +245,17 @@ export default function Operators() {
         <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-card">
           <div
             className="grid gap-0 border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-neutral-500"
-            style={{
-              gridTemplateColumns: "minmax(0,1.6fr) 0.7fr 0.9fr 0.7fr minmax(0,1.2fr) auto",
-            }}
+            style={{ gridTemplateColumns: GRID_COLS }}
           >
+            <input
+              type="checkbox"
+              aria-label="Seleziona tutti"
+              className={ROW_CHECKBOX}
+              checked={allSelected}
+              onChange={() =>
+                setSelected(allSelected ? new Set() : new Set(operators.map((o) => o.id)))
+              }
+            />
             <div>Operatore</div>
             <div>Ore/giorno</div>
             <div>Max giorni</div>
@@ -193,11 +269,15 @@ export default function Operators() {
               <div
                 key={o.id}
                 className="grid items-center gap-0 border-b border-neutral-100 px-4 py-2.5 last:border-0 hover:bg-neutral-50/80"
-                style={{
-                  gridTemplateColumns:
-                    "minmax(0,1.6fr) 0.7fr 0.9fr 0.7fr minmax(0,1.2fr) auto",
-                }}
+                style={{ gridTemplateColumns: GRID_COLS }}
               >
+                <input
+                  type="checkbox"
+                  aria-label={`Seleziona ${o.name}`}
+                  className={ROW_CHECKBOX}
+                  checked={selected.has(o.id)}
+                  onChange={() => toggleSelected(o.id)}
+                />
                 <div className="flex min-w-0 items-center gap-2 pr-2">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-800">
                     {initials(o.name)}
@@ -250,7 +330,14 @@ export default function Operators() {
                     onClick={() => {
                       setError(null);
                       api(`/operators/${o.id}`, { method: "DELETE" })
-                        .then(load)
+                        .then(() => {
+                          setSelected((cur) => {
+                            const next = new Set(cur);
+                            next.delete(o.id);
+                            return next;
+                          });
+                          load();
+                        })
                         .catch((e) => setError(e.message));
                     }}
                   >

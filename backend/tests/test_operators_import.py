@@ -132,3 +132,48 @@ def test_import_short_row_italian_error(client):
     assert len(body["errors"]) == 1
     assert "riga 2" in body["errors"][0]
     assert "riga incompleta" in body["errors"][0]
+
+
+def test_import_team_column_assigns_teams(client):
+    a = client.post("/api/teams", json={"name": "Assistenza"}).json()["id"]
+    v = client.post("/api/teams", json={"name": "Vendite"}).json()["id"]
+    res = post_csv(client, (
+        "nome,cognome,daily_hours,skill,team\n"
+        "Mario,Rossi,8,,assistenza\n"
+        "Anna,Bianchi,6,, Assistenza ; Vendite ;Assistenza\n"
+        "Luca,Verdi,8,,\n"
+    ))
+    assert res.json() == {"imported": 3, "errors": []}
+    ops = {o["name"]: o for o in client.get("/api/operators").json()}
+    assert ops["Mario Rossi"]["team_ids"] == [a]
+    assert ops["Anna Bianchi"]["team_ids"] == [a, v]
+    assert ops["Luca Verdi"]["team_ids"] == []
+
+
+def test_import_team_column_update_replaces_or_keeps(client):
+    a = client.post("/api/teams", json={"name": "Assistenza"}).json()["id"]
+    v = client.post("/api/teams", json={"name": "Vendite"}).json()["id"]
+    make_operator(client, name="Mario Rossi", team_ids=[a])
+    make_operator(client, name="Anna Bianchi", team_ids=[a])
+    res = post_csv(client, (
+        "nome,cognome,daily_hours,skill,team\n"
+        "Mario,Rossi,8,,Vendite\n"
+        "Anna,Bianchi,8,,\n"
+    ))
+    assert res.json() == {"imported": 2, "errors": []}
+    ops = {o["name"]: o for o in client.get("/api/operators").json()}
+    assert ops["Mario Rossi"]["team_ids"] == [v]
+    assert ops["Anna Bianchi"]["team_ids"] == [a]
+
+
+def test_import_team_column_unknown_team_is_row_error(client):
+    client.post("/api/teams", json={"name": "Assistenza"})
+    res = post_csv(client, (
+        "nome,cognome,daily_hours,skill,team\n"
+        "Mario,Rossi,8,,Assistenza;Marketing\n"
+        "Anna,Bianchi,8,,Assistenza\n"
+    ))
+    body = res.json()
+    assert body["imported"] == 1
+    assert body["errors"] == ["riga 2: team inesistente: Marketing"]
+    assert [o["name"] for o in client.get("/api/operators").json()] == ["Anna Bianchi"]

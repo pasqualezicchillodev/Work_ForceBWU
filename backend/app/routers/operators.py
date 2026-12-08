@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Operator
-from app.schemas import OperatorIn, OperatorOut
+from app.models import Operator, Team
+from app.schemas import OperatorIn, OperatorOut, TeamAssignIn
 
 router = APIRouter(prefix="/api/operators", tags=["operators"])
 
@@ -30,6 +30,23 @@ def create_operator(data: OperatorIn, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(op)
     return op
+
+
+@router.post("/assign-team", response_model=list[OperatorOut])
+def assign_team(data: TeamAssignIn, db: Session = Depends(get_db)):
+    """Aggiunge (o con remove=true toglie) un team a più operatori in un colpo solo, tutto o niente."""
+    if not db.get(Team, data.team_id):
+        raise HTTPException(404, "Team non trovato")
+    ops = db.query(Operator).filter(Operator.id.in_(data.operator_ids)).all()
+    missing = set(data.operator_ids) - {op.id for op in ops}
+    if missing:
+        raise HTTPException(404, f"Operatori non trovati: {sorted(missing)}")
+    for op in ops:
+        others = [t for t in op.team_ids if t != data.team_id]
+        # nuova lista: SQLAlchemy non rileva le modifiche in place sulle colonne JSON
+        op.team_ids = others if data.remove else others + [data.team_id]
+    db.commit()
+    return ops
 
 
 @router.put("/{operator_id}", response_model=OperatorOut)
@@ -58,6 +75,7 @@ async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
     by_name: dict[str, list[Operator]] = {}
     for op in db.query(Operator).all():
         by_name.setdefault(op.name.strip().lower(), []).append(op)
+    teams = {t.name.strip().lower(): t.id for t in db.query(Team).all()}
     imported, errors = 0, []
     for n, row in enumerate(reader, start=2):
         try:
@@ -75,14 +93,22 @@ async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
                 raise ValueError(f"daily_hours '{row['daily_hours']}' non valido (ammessi 4, 6, 8)")
             skill = (row.get("skill") or "").strip()
             skills = [skill] if skill else []
+            # colonna facoltativa: più team separati da ";", cella vuota = team invariati
+            team_names = [t.strip() for t in (row.get("team") or "").split(";") if t.strip()]
+            unknown = [t for t in team_names if t.lower() not in teams]
+            if unknown:
+                raise ValueError(f"team inesistente: {', '.join(unknown)}")
+            team_ids = list(dict.fromkeys(teams[t.lower()] for t in team_names))
             existing = by_name.get(name.lower(), [])
             if len(existing) > 1:
                 raise ValueError(f"più operatori esistenti con nome '{name}'")
             if existing:
                 existing[0].daily_hours = daily_hours
                 existing[0].skills = skills
+                if team_ids:
+                    existing[0].team_ids = team_ids
             else:
-                op = Operator(name=name, daily_hours=daily_hours, skills=skills)
+                op = Operator(name=name, daily_hours=daily_hours, skills=skills, team_ids=team_ids)
                 db.add(op)
                 by_name[name.lower()] = [op]
             imported += 1
