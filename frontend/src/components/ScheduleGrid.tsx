@@ -482,16 +482,6 @@ export default function ScheduleGrid({
 
           {/* Operator rows */}
           {planOps.map((op, row) => {
-            const oh = assignments
-              .filter((a) => a.operator_id === op.id)
-              .reduce((s, a) => s + assignmentHours(a), 0);
-            const target = op.daily_hours * 5 * 2;
-            const loadColor =
-              oh > target
-                ? "text-warning-700"
-                : oh < target - 8
-                  ? "text-neutral-500"
-                  : "text-neutral-600";
             const hasEn = op.skills.some((s) => s.toLowerCase() === "english");
 
             return (
@@ -517,8 +507,8 @@ export default function ScheduleGrid({
                         </Badge>
                       )}
                     </div>
-                    <div className={`text-[10px] tabular-nums ${loadColor}`}>
-                      {oh}h / {target}h
+                    <div className="text-[10px] tabular-nums text-neutral-600">
+                      {op.weekly_hours}h/sett.
                     </div>
                   </div>
                 </div>
