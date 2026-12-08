@@ -25,7 +25,7 @@ DEFAULT_BASE_URLS = {
     # Gemini espone un endpoint compatibile con le Chat Completions di OpenAI
     "google": "https://generativelanguage.googleapis.com/v1beta/openai",
 }
-DEFAULT_MODELS = {"anthropic": "claude-sonnet-5", "openai": "gpt-4o", "google": "gemini-flash-latest"}
+DEFAULT_MODELS = {"anthropic": "claude-sonnet-5", "openai": "gpt-4o", "google": "gemini-3.5-flash-lite"}
 
 
 def _base(settings: dict) -> str:

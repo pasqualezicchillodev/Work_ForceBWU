@@ -81,6 +81,18 @@ def test_provider_error_shows_provider_message(client, monkeypatch):
     assert res.json()["detail"] == "Errore dal provider AI (HTTP 404): This model is no longer available"
 
 
+def test_provider_timeout_returns_504(client, monkeypatch):
+    configure(client)
+
+    async def slow(settings, messages, tools):
+        raise httpx.ReadTimeout("timeout")
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", slow)
+    res = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "ciao"}]})
+    assert res.status_code == 504
+    assert "non ha risposto in tempo" in res.json()["detail"]
+
+
 def test_set_coverage_nonexistent_team(client, monkeypatch):
     configure(client)
     monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([

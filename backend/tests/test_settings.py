@@ -36,7 +36,7 @@ def test_google_provider_uses_gemini_openai_endpoint(monkeypatch):
     assert out == {"text": "ok", "tool_calls": []}
     assert seen["url"] == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
     assert seen["headers"]["Authorization"] == "Bearer g-key"
-    assert seen["model"] == "gemini-flash-latest"
+    assert seen["model"] == "gemini-3.5-flash-lite"
 
 
 def test_openai_path_returns_thought_signature_to_gemini(monkeypatch):
