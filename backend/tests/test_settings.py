@@ -36,4 +36,26 @@ def test_google_provider_uses_gemini_openai_endpoint(monkeypatch):
     assert out == {"text": "ok", "tool_calls": []}
     assert seen["url"] == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
     assert seen["headers"]["Authorization"] == "Bearer g-key"
-    assert seen["model"] == "gemini-2.5-flash"
+    assert seen["model"] == "gemini-flash-latest"
+
+
+def test_openai_path_returns_thought_signature_to_gemini(monkeypatch):
+    import asyncio
+    from app.assistant import providers
+    sig = {"google": {"thought_signature": "abc"}}
+    sent = []
+
+    async def fake_post(url, headers, body):
+        sent.append(body["messages"])
+        return {"choices": [{"message": {"content": None, "tool_calls": [{
+            "id": "c1", "type": "function", "extra_content": sig,
+            "function": {"name": "list_teams", "arguments": "{}"}}]}}]}
+
+    monkeypatch.setattr(providers, "_post", fake_post)
+    settings = {"provider": "google", "api_key": "k", "base_url": "", "model": ""}
+    out = asyncio.run(providers.chat(settings, [{"role": "user", "content": "team?"}], []))
+    history = [{"role": "user", "content": "team?"},
+               {"role": "assistant", "content": None, "tool_calls": out["tool_calls"]},
+               {"role": "tool", "tool_call_id": "c1", "content": "[]"}]
+    asyncio.run(providers.chat(settings, history, []))
+    assert sent[1][2]["tool_calls"][0]["extra_content"] == sig

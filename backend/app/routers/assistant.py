@@ -38,7 +38,7 @@ async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
             resp = await providers.chat(settings, history, TOOLS)
         except httpx.HTTPStatusError as e:
             raise HTTPException(502, f"Errore dal provider AI (HTTP {e.response.status_code}): "
-                                     "verifica API key e modello nelle Impostazioni")
+                                     f"{_provider_error(e.response)}")
         except httpx.HTTPError:
             raise HTTPException(502, "Errore di rete verso il provider AI")
         if not resp["tool_calls"]:
@@ -62,6 +62,19 @@ async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
     else:
         reply = "Ho raggiunto il limite di passi per questa richiesta."
     return {"reply": reply, "pending_actions": pending}
+
+
+def _provider_error(res: httpx.Response) -> str:
+    """Il messaggio del provider dice la causa vera (modello ritirato, chiave non valida...)."""
+    try:
+        data = res.json()
+    except ValueError:
+        data = None
+    if isinstance(data, list) and data:  # Gemini avvolge l'errore in una lista
+        data = data[0]
+    err = data.get("error") if isinstance(data, dict) else None
+    msg = err.get("message") if isinstance(err, dict) else None
+    return msg or "verifica API key e modello nelle Impostazioni"
 
 
 def _get_pending(db: Session, action_id: int) -> PendingAction:

@@ -25,7 +25,7 @@ DEFAULT_BASE_URLS = {
     # Gemini espone un endpoint compatibile con le Chat Completions di OpenAI
     "google": "https://generativelanguage.googleapis.com/v1beta/openai",
 }
-DEFAULT_MODELS = {"anthropic": "claude-sonnet-5", "openai": "gpt-4o", "google": "gemini-2.5-flash"}
+DEFAULT_MODELS = {"anthropic": "claude-sonnet-5", "openai": "gpt-4o", "google": "gemini-flash-latest"}
 
 
 def _base(settings: dict) -> str:
@@ -85,7 +85,9 @@ async def _openai(settings, messages, tools):
         elif m.get("tool_calls"):
             api_messages.append({"role": "assistant", "content": m.get("content"),
                 "tool_calls": [{"id": tc["id"], "type": "function", "function": {
-                    "name": tc["name"], "arguments": json.dumps(tc["input"])}}
+                    "name": tc["name"], "arguments": json.dumps(tc["input"])},
+                    # Gemini 3 rifiuta (400) il turno dopo un tool call senza il suo thought_signature
+                    **({"extra_content": tc["extra_content"]} if tc.get("extra_content") else {})}
                     for tc in m["tool_calls"]]})
         else:
             api_messages.append({"role": m["role"], "content": m["content"]})
@@ -100,6 +102,7 @@ async def _openai(settings, messages, tools):
                        {"Authorization": f"Bearer {settings['api_key']}"}, body)
     msg = data["choices"][0]["message"]
     tool_calls = [{"id": tc["id"], "name": tc["function"]["name"],
-                   "input": json.loads(tc["function"]["arguments"])}
+                   "input": json.loads(tc["function"]["arguments"]),
+                   "extra_content": tc.get("extra_content")}
                   for tc in msg.get("tool_calls") or []]
     return {"text": msg.get("content"), "tool_calls": tool_calls}

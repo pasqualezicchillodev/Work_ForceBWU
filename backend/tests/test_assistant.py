@@ -68,6 +68,19 @@ def test_provider_http_error_returns_502(client, monkeypatch):
     assert "HTTP 401" in res.json()["detail"]
 
 
+def test_provider_error_shows_provider_message(client, monkeypatch):
+    configure(client)
+    req = httpx.Request("POST", "http://x")
+    body = [{"error": {"code": 404, "message": "This model is no longer available"}}]
+
+    async def boom(settings, messages, tools):
+        raise httpx.HTTPStatusError("nf", request=req, response=httpx.Response(404, json=body, request=req))
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", boom)
+    res = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "ciao"}]})
+    assert res.json()["detail"] == "Errore dal provider AI (HTTP 404): This model is no longer available"
+
+
 def test_set_coverage_nonexistent_team(client, monkeypatch):
     configure(client)
     monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
