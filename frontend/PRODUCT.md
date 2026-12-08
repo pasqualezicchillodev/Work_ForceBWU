@@ -30,4 +30,4 @@ Not a consumer SaaS-cream landing page. No playful illustrations, no gradient he
 
 ## Accessibility & Inclusion
 
-WCAG AA contrast minimum for all text and interactive states. Visible focus rings (not suppressed via outline:none). Light theme only for this iteration.
+WCAG AA contrast minimum for all text and interactive states. Visible focus rings (not suppressed via outline:none). Light and dark themes: dark follows the system setting until the user picks one with the toggle in the top bar.

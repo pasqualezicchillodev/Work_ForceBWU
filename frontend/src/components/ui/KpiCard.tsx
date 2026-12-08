@@ -17,7 +17,7 @@ export function KpiCard({
 }: KpiCardProps) {
   return (
     <div
-      className={`rounded-xl border border-neutral-200 bg-white p-4 shadow-card ${className}`}
+      className={`rounded-xl border border-neutral-200 bg-surface p-4 shadow-card ${className}`}
       {...props}
     >
       <div className="text-[11px] font-medium uppercase tracking-wide text-neutral-500">

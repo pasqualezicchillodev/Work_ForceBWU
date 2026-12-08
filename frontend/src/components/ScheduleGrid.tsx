@@ -380,7 +380,7 @@ export default function ScheduleGrid({
           aria-label="Legenda colori e scorciatoie da tastiera"
           aria-expanded={legendOpen != null}
           className="absolute right-2 top-2 z-40 flex h-6 w-6 items-center justify-center rounded-full
-            border border-neutral-200 bg-white text-[11px] font-semibold text-neutral-500 shadow-card
+            border border-neutral-200 bg-surface text-[11px] font-semibold text-neutral-500 shadow-card
             transition-colors hover:bg-neutral-50 hover:text-neutral-700
             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
         >
@@ -390,7 +390,7 @@ export default function ScheduleGrid({
           ref={gridRef}
           data-grid-scroll
           onWheel={onGridWheel}
-          className="h-full overflow-auto rounded-xl border border-neutral-200 bg-white shadow-card"
+          className="h-full overflow-auto rounded-xl border border-neutral-200 bg-surface shadow-card"
         >
         <div style={{ minWidth }} className="text-xs" role="grid"
           aria-label="Turni per operatore e giorno"
@@ -410,10 +410,10 @@ export default function ScheduleGrid({
                   disabled={!canPrevWeek}
                   aria-label="Settimana precedente"
                   className="flex h-6 w-6 items-center justify-center rounded-full border
-                    border-brand-200 bg-white text-sm font-semibold text-brand-800
+                    border-brand-200 bg-surface text-sm font-semibold text-brand-800
                     transition-colors hover:bg-brand-100 focus-visible:outline-none
                     focus-visible:ring-2 focus-visible:ring-brand-600
-                    disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
+                    disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface"
                 >
                   ‹
                 </button>
@@ -423,10 +423,10 @@ export default function ScheduleGrid({
                   disabled={!canNextWeek}
                   aria-label="Settimana successiva"
                   className="flex h-6 w-6 items-center justify-center rounded-full border
-                    border-brand-200 bg-white text-sm font-semibold text-brand-800
+                    border-brand-200 bg-surface text-sm font-semibold text-brand-800
                     transition-colors hover:bg-brand-100 focus-visible:outline-none
                     focus-visible:ring-2 focus-visible:ring-brand-600
-                    disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
+                    disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface"
                 >
                   ›
                 </button>
@@ -450,7 +450,7 @@ export default function ScheduleGrid({
               style={{ gridTemplateColumns: cols }}
               role="row"
             >
-              <div className="sticky left-0 z-30 border-r border-neutral-200 bg-white px-3 py-2 font-medium text-neutral-600">
+              <div className="sticky left-0 z-30 border-r border-neutral-200 bg-surface px-3 py-2 font-medium text-neutral-600">
                 Operatore
               </div>
               {weekDates.map((d) => {
@@ -461,7 +461,7 @@ export default function ScheduleGrid({
                     key={d}
                     role="columnheader"
                     className={`px-1 py-1.5 text-center ${
-                      weekend ? "bg-neutral-100" : "bg-white"
+                      weekend ? "bg-neutral-100" : "bg-surface"
                     } ${weekStart ? "border-l-2 border-brand-200" : "border-l border-neutral-100"}`}
                   >
                     <div className="text-[10px] uppercase text-neutral-600">
@@ -493,7 +493,7 @@ export default function ScheduleGrid({
               >
                 <div
                   role="rowheader"
-                  className="sticky left-0 z-10 flex items-center gap-2 border-r border-neutral-200 bg-white px-2 py-1"
+                  className="sticky left-0 z-10 flex items-center gap-2 border-r border-neutral-200 bg-surface px-2 py-1"
                 >
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[10px] font-semibold text-brand-800">
                     {initials(op.name)}
@@ -557,7 +557,7 @@ export default function ScheduleGrid({
                             ? "bg-neutral-50"
                             : weekend
                               ? "bg-neutral-100/60"
-                              : "bg-white"
+                              : "bg-surface"
                       }`}
                       style={
                         isHover
@@ -627,7 +627,7 @@ export default function ScheduleGrid({
                           className="absolute inset-0.5 flex items-center justify-center rounded"
                           style={{
                             backgroundImage:
-                              "repeating-linear-gradient(135deg, transparent, transparent 3px, rgb(0 0 0 / 0.04) 3px, rgb(0 0 0 / 0.04) 6px)",
+                              "repeating-linear-gradient(135deg, transparent, transparent 3px, rgb(128 128 128 / 0.1) 3px, rgb(128 128 128 / 0.1) 6px)",
                           }}
                         >
                           <span

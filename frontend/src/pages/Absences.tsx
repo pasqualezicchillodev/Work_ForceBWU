@@ -283,7 +283,7 @@ export default function Absences() {
         ))}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-card">
+      <div className="overflow-hidden rounded-xl border border-neutral-200 bg-surface shadow-card">
         {filtered.map((a) => {
           const meta = TYPE_META[a.type] ?? TYPE_META.vacation;
           const daysCount =

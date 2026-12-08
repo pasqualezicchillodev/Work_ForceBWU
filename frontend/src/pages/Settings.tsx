@@ -70,7 +70,7 @@ export default function Settings() {
         className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
           on
             ? "border-brand-600 bg-brand-50 ring-1 ring-brand-600"
-            : "border-neutral-300 bg-white hover:border-neutral-400"
+            : "border-neutral-300 bg-surface hover:border-neutral-400"
         }`}
       >
         <span

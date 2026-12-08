@@ -56,7 +56,7 @@ export default function AlertsPanel({ alerts, dayMiss = [], onExplain }: Props) 
         {gaps.map((a, i) => (
           <div
             key={`g${i}`}
-            className="overflow-hidden rounded-xl border border-danger-100 bg-white shadow-card"
+            className="overflow-hidden rounded-xl border border-danger-100 bg-surface shadow-card"
           >
             <div className="bg-danger-50 px-3 py-2">
               <Badge tone="danger" className="mb-1">
@@ -101,7 +101,7 @@ export default function AlertsPanel({ alerts, dayMiss = [], onExplain }: Props) 
         {softs.map((a, i) => (
           <div
             key={`s${i}`}
-            className="overflow-hidden rounded-xl border border-warning-100 bg-white shadow-card"
+            className="overflow-hidden rounded-xl border border-warning-100 bg-surface shadow-card"
           >
             <div className="bg-warning-50 px-3 py-2">
               <Badge tone="warning" className="mb-1">

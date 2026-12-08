@@ -9,6 +9,18 @@
     caret-color: transparent;
   }
 
+  html.dark {
+    color-scheme: dark;
+  }
+
+  /* Switching theme must be instant: without this every transition-colors
+     element would fade on its own timing and the page would repaint in waves. */
+  .theme-switching *,
+  .theme-switching *::before,
+  .theme-switching *::after {
+    transition: none !important;
+  }
+
   input,
   textarea,
   [contenteditable="true"] {
@@ -25,6 +37,6 @@
      focus-visible rings on top for interactive states, this is the fallback
      for any native element that doesn't. */
   :focus-visible {
-    @apply outline-none ring-2 ring-brand-600 ring-offset-2 ring-offset-white;
+    @apply outline-none ring-2 ring-brand-600 ring-offset-2 ring-offset-surface;
   }
 }

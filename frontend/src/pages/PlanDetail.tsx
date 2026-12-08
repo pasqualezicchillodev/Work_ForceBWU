@@ -159,7 +159,7 @@ export default function PlanDetailPage() {
           single non-wrapping row (~44px), so the grid below always starts
           inside the first screen regardless of window width or plan name
           length. */}
-      <div className="flex shrink-0 flex-nowrap items-center gap-3 border-b border-neutral-200 bg-white px-5 py-2">
+      <div className="flex shrink-0 flex-nowrap items-center gap-3 border-b border-neutral-200 bg-surface px-5 py-2">
         <div className="flex min-w-0 shrink items-center gap-2.5">
           <Link
             to="/"

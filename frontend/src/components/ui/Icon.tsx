@@ -19,7 +19,9 @@ export type IconName =
   | "warning"
   | "popout"
   | "dock"
-  | "chevron";
+  | "chevron"
+  | "sun"
+  | "moon";
 
 const paths: Record<IconName, ReactNode> = {
   plans: (
@@ -85,6 +87,13 @@ const paths: Record<IconName, ReactNode> = {
     </>
   ),
   chevron: <path d="M6 3.5 10.5 8 6 12.5" />,
+  sun: (
+    <>
+      <circle cx="8" cy="8" r="2.8" />
+      <path d="M8 1.4v1.4M8 13.2v1.4M1.4 8h1.4M13.2 8h1.4M3.3 3.3l1 1M11.7 11.7l1 1M12.7 3.3l-1 1M4.3 11.7l-1 1" />
+    </>
+  ),
+  moon: <path d="M13.4 9.6A5.6 5.6 0 0 1 6.4 2.6a5.6 5.6 0 1 0 7 7z" />,
   warning: (
     <>
       <path d="M8 2.6 14.4 13.4H1.6z" />

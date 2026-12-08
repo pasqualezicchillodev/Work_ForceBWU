@@ -360,7 +360,7 @@ export default function ChatPanel({
       <div
         role="dialog"
         aria-label="Frank, l'assistente"
-        className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-elevated"
+        className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-surface shadow-elevated"
         style={{ left: f.x, top: f.y, width: f.w, height: f.h }}
       >
         {body}
@@ -391,7 +391,7 @@ export default function ChatPanel({
   return (
     <aside
       aria-label="Frank, l'assistente"
-      className="relative flex shrink-0 flex-col border-l border-neutral-200 bg-white"
+      className="relative flex shrink-0 flex-col border-l border-neutral-200 bg-surface"
       style={{ width }}
     >
       {/* bordo trascinabile per cambiare la larghezza, anche da tastiera con le frecce */}

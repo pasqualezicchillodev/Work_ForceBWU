@@ -37,13 +37,13 @@ export function SidePanel({
   if (!isOpen)
     return (
       <div className="flex w-10 shrink-0 justify-center rounded-lg border border-neutral-200
-          bg-white py-2 shadow-card">
+          bg-surface py-2 shadow-card">
         {toggleButton}
       </div>
     );
 
   return (
-    <div className="w-72 shrink-0 rounded-lg border border-neutral-200 bg-white shadow-card">
+    <div className="w-72 shrink-0 rounded-lg border border-neutral-200 bg-surface shadow-card">
       <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-2.5">
         <h3 className="text-sm font-semibold text-neutral-900">{title}</h3>
         {toggleButton}

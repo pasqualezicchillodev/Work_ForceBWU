@@ -12,6 +12,14 @@
       rel="stylesheet"
     />
     <title>Workforce Planning</title>
+    <script>
+      // Before first paint, so a dark-mode user never sees a light flash.
+      document.documentElement.classList.toggle(
+        "dark",
+        (localStorage.getItem("theme") ??
+          (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark",
+      );
+    </script>
   </head>
   <body>
     <div id="root"></div>

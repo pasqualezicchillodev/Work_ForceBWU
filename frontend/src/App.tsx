@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import ChatPanel, { useChatLayout } from "./components/ChatPanel";
 import { Icon, IconName } from "./components/ui";
@@ -13,11 +14,24 @@ const links: { to: string; label: string; icon: IconName }[] = [
 
 export default function App() {
   const [chatLayout, setChatLayout] = useChatLayout();
+  // index.html sets the initial class before paint; this only flips it.
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  const toggleTheme = () => {
+    const root = document.documentElement;
+    root.classList.add("theme-switching");
+    const next = root.classList.toggle("dark");
+    localStorage.setItem("theme", next ? "dark" : "light");
+    setDark(next);
+    // two frames: let the new colors paint before transitions come back
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.classList.remove("theme-switching")),
+    );
+  };
   return (
     <div className="flex h-screen flex-col bg-neutral-50 text-sm text-neutral-900">
       <nav className="flex h-[54px] shrink-0 items-center gap-5 bg-brand-900 px-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-white text-[13px] font-bold text-brand-900">
+          <span className="flex h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-white text-[13px] dark:bg-brand-600 font-bold text-brand-900">
             W
           </span>
           <h1 className="text-[15px] font-semibold text-white">Workforce</h1>
@@ -54,6 +68,16 @@ export default function App() {
         >
           <Icon name="chat" size={15} />
           Frank
+        </button>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={dark ? "Passa al tema chiaro" : "Passa al tema scuro"}
+          title={dark ? "Tema chiaro" : "Tema scuro"}
+          className="flex items-center rounded-md p-1.5 text-brand-300 transition-colors hover:bg-white/12 hover:text-white
+            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          <Icon name={dark ? "sun" : "moon"} size={15} />
         </button>
       </nav>
       {/* The shell itself never scrolls: pages own their scroll containers, so

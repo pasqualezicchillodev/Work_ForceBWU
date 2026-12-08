@@ -173,7 +173,7 @@ export default function Operators() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-surface px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
             <Icon name="upload" size={14} />
             Importa CSV
             <input
@@ -245,7 +245,7 @@ export default function Operators() {
       )}
 
       <div className="flex items-start gap-5">
-        <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-card">
+        <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-neutral-200 bg-surface shadow-card">
           <div
             className="grid gap-0 border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-neutral-500"
             style={{ gridTemplateColumns: GRID_COLS }}

@@ -150,7 +150,7 @@ export default function Plans() {
         />
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-card">
+      <div className="overflow-hidden rounded-xl border border-neutral-200 bg-surface shadow-card">
         <div
           className="grid gap-0 border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-neutral-500"
           style={{ gridTemplateColumns: PLAN_COLS }}

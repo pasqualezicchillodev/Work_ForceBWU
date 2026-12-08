@@ -196,7 +196,7 @@ export default function CoveragePage() {
             Matrice settimanale e applicazione in blocco
           </p>
         </div>
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-surface px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
           <Icon name="upload" size={14} />
           Importa forecast
           <input
@@ -241,7 +241,7 @@ export default function CoveragePage() {
           </label>
 
           {teamId > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-card">
+            <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-surface shadow-card">
               <div
                 className="grid text-xs"
                 style={{

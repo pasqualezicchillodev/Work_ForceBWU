@@ -7,7 +7,7 @@ export type CardProps = HTMLAttributes<HTMLDivElement> & {
 export function Card({ title, className = "", children, ...props }: CardProps) {
   return (
     <div
-      className={`rounded-lg border border-neutral-200 bg-white shadow-card ${className}`}
+      className={`rounded-lg border border-neutral-200 bg-surface shadow-card ${className}`}
       {...props}
     >
       {title && (

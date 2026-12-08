@@ -49,13 +49,13 @@ export default function CoverageHeatmap({ detail, coverage, teams }: Props) {
           </span>
         ))}
       </div>
-      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-card">
+      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-surface shadow-card">
         <div style={{ minWidth }} className="text-xs">
           <div
             className="grid border-b border-neutral-200"
             style={{ gridTemplateColumns: cols }}
           >
-            <div className="sticky left-0 z-10 border-r border-neutral-200 bg-white px-3 py-2 font-medium text-neutral-500">
+            <div className="sticky left-0 z-10 border-r border-neutral-200 bg-surface px-3 py-2 font-medium text-neutral-500">
               Ora
             </div>
             {dates.map((d) => (
@@ -78,7 +78,7 @@ export default function CoverageHeatmap({ detail, coverage, teams }: Props) {
               className="grid border-b border-neutral-100 last:border-0"
               style={{ gridTemplateColumns: cols }}
             >
-              <div className="sticky left-0 z-10 border-r border-neutral-200 bg-white px-3 py-1.5 font-medium tabular-nums text-neutral-700">
+              <div className="sticky left-0 z-10 border-r border-neutral-200 bg-surface px-3 py-1.5 font-medium tabular-nums text-neutral-700">
                 {pad(h)}:00–{pad(h + 1)}:00
               </div>
               {dates.map((d) => {

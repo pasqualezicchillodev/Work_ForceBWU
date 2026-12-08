@@ -11,7 +11,7 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 const variantStyles: Record<ButtonVariant, string> = {
   primary: "bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800",
   secondary:
-    "border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 active:bg-neutral-100",
+    "border border-neutral-300 bg-surface text-neutral-700 hover:bg-neutral-50 active:bg-neutral-100",
   danger: "bg-danger-600 text-white hover:bg-danger-700 active:bg-danger-800",
   ghost: "text-neutral-700 hover:bg-neutral-100 active:bg-neutral-200",
 };
