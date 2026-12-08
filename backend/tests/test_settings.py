@@ -10,3 +10,30 @@ def test_settings_roundtrip(client):
             "model": "gpt-4o"}
     assert client.put("/api/settings/assistant", json=body).status_code == 200
     assert client.get("/api/settings/assistant").json() == body
+
+
+def test_settings_default_base_url_prefilled(client):
+    assert client.get("/api/settings/assistant").json()["base_url"] == "https://api.anthropic.com"
+
+
+def test_settings_rejects_unknown_provider(client):
+    body = {"provider": "foo", "api_key": "k", "base_url": "", "model": ""}
+    assert client.put("/api/settings/assistant", json=body).status_code == 422
+
+
+def test_google_provider_uses_gemini_openai_endpoint(monkeypatch):
+    import asyncio
+    from app.assistant import providers
+    seen = {}
+
+    async def fake_post(url, headers, body):
+        seen.update(url=url, headers=headers, model=body["model"])
+        return {"choices": [{"message": {"content": "ok"}}]}
+
+    monkeypatch.setattr(providers, "_post", fake_post)
+    out = asyncio.run(providers.chat({"provider": "google", "api_key": "g-key", "base_url": "", "model": ""},
+                                     [{"role": "user", "content": "ciao"}], []))
+    assert out == {"text": "ok", "tool_calls": []}
+    assert seen["url"] == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    assert seen["headers"]["Authorization"] == "Bearer g-key"
+    assert seen["model"] == "gemini-2.5-flash"

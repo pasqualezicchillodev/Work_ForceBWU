@@ -9,11 +9,19 @@ interface AssistantSettings {
   model: string;
 }
 
+type Provider = "anthropic" | "openai" | "google";
+
+const DEFAULT_BASE_URLS: Record<Provider, string> = {
+  anthropic: "https://api.anthropic.com",
+  openai: "https://api.openai.com/v1",
+  google: "https://generativelanguage.googleapis.com/v1beta/openai",
+};
+
 export default function Settings() {
   const [form, setForm] = useState<AssistantSettings>({
     provider: "anthropic",
     api_key: "",
-    base_url: "",
+    base_url: DEFAULT_BASE_URLS.anthropic,
     model: "",
   });
   const [showKey, setShowKey] = useState(false);
@@ -39,7 +47,7 @@ export default function Settings() {
   };
 
   const providerCard = (
-    key: "anthropic" | "openai",
+    key: Provider,
     title: string,
     sub: string,
   ) => {
@@ -47,7 +55,18 @@ export default function Settings() {
     return (
       <button
         type="button"
-        onClick={() => setForm({ ...form, provider: key })}
+        onClick={() => {
+          // Sostituisce il base URL solo se è vuoto o è il default di un altro provider:
+          // un URL personalizzato (proxy, endpoint compatibile) resta com'è.
+          const isDefault =
+            !form.base_url ||
+            Object.values(DEFAULT_BASE_URLS).includes(form.base_url);
+          setForm({
+            ...form,
+            provider: key,
+            base_url: isDefault ? DEFAULT_BASE_URLS[key] : form.base_url,
+          });
+        }}
         className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
           on
             ? "border-brand-600 bg-brand-50 ring-1 ring-brand-600"
@@ -86,9 +105,10 @@ export default function Settings() {
         <div className="space-y-4">
           <div>
             <div className="mb-2 text-sm font-medium text-neutral-700">Provider</div>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 sm:grid-cols-3">
               {providerCard("anthropic", "Anthropic", "Claude · consigliato")}
               {providerCard("openai", "OpenAI", "o endpoint compatibile")}
+              {providerCard("google", "Google", "Gemini")}
             </div>
           </div>
           <label className="block text-sm text-neutral-700">
@@ -113,10 +133,10 @@ export default function Settings() {
             </p>
           </label>
           <label className="block text-sm text-neutral-700">
-            Base URL (opzionale)
+            Base URL
             <Input
               className="mt-1"
-              placeholder="default del provider"
+              placeholder={DEFAULT_BASE_URLS[form.provider as Provider]}
               value={form.base_url}
               onChange={(e) => setForm({ ...form, base_url: e.target.value })}
             />

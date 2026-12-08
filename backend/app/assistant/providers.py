@@ -19,6 +19,20 @@ SYSTEM_PROMPT = (
 )
 
 
+DEFAULT_BASE_URLS = {
+    "anthropic": "https://api.anthropic.com",
+    "openai": "https://api.openai.com/v1",
+    # Gemini espone un endpoint compatibile con le Chat Completions di OpenAI
+    "google": "https://generativelanguage.googleapis.com/v1beta/openai",
+}
+DEFAULT_MODELS = {"anthropic": "claude-sonnet-5", "openai": "gpt-4o", "google": "gemini-2.5-flash"}
+
+
+def _base(settings: dict) -> str:
+    provider = settings.get("provider", "anthropic")
+    return (settings.get("base_url") or DEFAULT_BASE_URLS.get(provider, DEFAULT_BASE_URLS["openai"])).rstrip("/")
+
+
 async def chat(settings: dict, messages: list[dict], tools: list[dict]) -> dict:
     if settings.get("provider", "anthropic") == "anthropic":
         return await _anthropic(settings, messages, tools)
@@ -46,15 +60,14 @@ async def _anthropic(settings, messages, tools):
         else:
             api_messages.append({"role": m["role"], "content": m["content"]})
     body = {
-        "model": settings.get("model") or "claude-sonnet-5",
+        "model": settings.get("model") or DEFAULT_MODELS["anthropic"],
         "max_tokens": 1024,
         "system": SYSTEM_PROMPT,
         "messages": api_messages,
         "tools": [{"name": t["name"], "description": t["description"],
                    "input_schema": t["parameters"]} for t in tools],
     }
-    base = settings.get("base_url") or "https://api.anthropic.com"
-    data = await _post(f"{base}/v1/messages",
+    data = await _post(f"{_base(settings)}/v1/messages",
                        {"x-api-key": settings["api_key"], "anthropic-version": "2023-06-01"},
                        body)
     text = "".join(b["text"] for b in data["content"] if b["type"] == "text") or None
@@ -77,14 +90,13 @@ async def _openai(settings, messages, tools):
         else:
             api_messages.append({"role": m["role"], "content": m["content"]})
     body = {
-        "model": settings.get("model") or "gpt-4o",
+        "model": settings.get("model") or DEFAULT_MODELS.get(settings.get("provider"), DEFAULT_MODELS["openai"]),
         "messages": api_messages,
         "tools": [{"type": "function", "function": {"name": t["name"],
                    "description": t["description"], "parameters": t["parameters"]}}
                   for t in tools],
     }
-    base = settings.get("base_url") or "https://api.openai.com/v1"
-    data = await _post(f"{base}/chat/completions",
+    data = await _post(f"{_base(settings)}/chat/completions",
                        {"Authorization": f"Bearer {settings['api_key']}"}, body)
     msg = data["choices"][0]["message"]
     tool_calls = [{"id": tc["id"], "name": tc["function"]["name"],
