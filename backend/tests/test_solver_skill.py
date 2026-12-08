@@ -8,7 +8,7 @@ MON = date(2026, 8, 3)
 
 
 def op(id, skills=()):
-    return OperatorData(id, f"Op{id}", 8, 5, False, tuple(skills), (1,))
+    return OperatorData(id, f"Op{id}", 8, 7, False, tuple(skills), (1,))
 
 
 def test_skill_requirement_satisfied():

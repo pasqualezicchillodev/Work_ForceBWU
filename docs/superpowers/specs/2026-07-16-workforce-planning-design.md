@@ -48,7 +48,7 @@ Approccio scelto: **catalogo turni generato + CP-SAT (OR-Tools)**.
 2. Assenze/ferie/permessi → nessun turno nei giorni/ore coperti.
 3. Max giorni lavorativi/settimana (default 5).
 4. Min riposi/settimana (default 2).
-5. Ore settimanali ≤ ore da contratto; se flag straordinario, ≤ contratto + max extra.
+5. Ore settimanali = ore da contratto (vincolo rigido, decisione utente 2026-12-08), ridotte dalle assenze; le settimane parziali in proporzione, arrotondata per difetto. Il fabbisogno è un minimo da coprire: la sovracopertura è ammessa. Se il contratto non è rispettabile il piano è impossibile (errore 422).
 6. Riposo ≥ 11h tra fine turno e inizio del successivo (configurabile).
 7. Operatore assegnabile solo ai team per cui è abilitato.
 

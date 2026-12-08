@@ -1,5 +1,7 @@
 import httpx
 
+from app.solver.engine import SolveResult
+
 
 def configure(client):
     client.put("/api/settings/assistant", json={
@@ -224,6 +226,31 @@ def test_extend_plan_via_assistant(client, monkeypatch):
     confirmed = client.post(f"/api/assistant/actions/{action_id}/confirm")
     assert confirmed.status_code == 200
     assert client.get(f"/api/plans/{plan['id']}").json()["plan"]["end_date"] == "2026-08-10"
+
+
+def test_confirm_run_plan_infeasible_returns_422(client, monkeypatch):
+    # il 422 di solve_and_store (ore da contratto impossibili) non deve diventare
+    # un 500 generico: il messaggio deve arrivare all'utente.
+    configure(client)
+    team_id = client.post("/api/teams", json={
+        "name": "Support", "service_hours": {"mon": [9, 18]}}).json()["id"]
+    plan = client.post("/api/plans", json={"name": "W32", "team_ids": [team_id],
+                "start_date": "2026-08-03", "end_date": "2026-08-03"}).json()
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [{"id": "t1", "name": "run_plan",
+                                       "input": {"plan_id": plan["id"]}}]},
+        {"text": "Conferma per procedere.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat", json={
+        "messages": [{"role": "user", "content": "genera il piano"}]}).json()
+    action_id = res["pending_actions"][0]["id"]
+    monkeypatch.setattr("app.routers.plans.solve_plan",
+                        lambda *a, **k: SolveResult(status="INFEASIBLE"))
+
+    confirmed = client.post(f"/api/assistant/actions/{action_id}/confirm")
+    assert confirmed.status_code == 422
+    assert "ore da contratto" in confirmed.json()["detail"]
+    assert client.post(f"/api/assistant/actions/{action_id}/confirm").status_code == 409
 
 
 def test_sanitize_alerts_translates_reason_codes():

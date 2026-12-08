@@ -3,7 +3,7 @@ def seed(client):
         "name": "Support", "service_hours": {"mon": [9, 18]}}).json()["id"]
     op_id = client.post("/api/operators", json={
         "name": "Anna", "daily_hours": 8, "skills": ["english"],
-        "team_ids": [team_id]}).json()["id"]
+        "max_days_per_week": 7, "team_ids": [team_id]}).json()["id"]
     client.post("/api/coverage", json={
         "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 1})
     return team_id, op_id
@@ -99,7 +99,8 @@ def test_run_plan_stores_break_hour_for_eight_hour_shift(client):
     team_id = client.post("/api/teams", json={
         "name": "T8", "service_hours": {"mon": [8, 20]}}).json()["id"]
     op_id = client.post("/api/operators", json={
-        "name": "Otto", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+        "name": "Otto", "daily_hours": 8, "max_days_per_week": 7,
+        "team_ids": [team_id]}).json()["id"]
     for h in range(8, 16):
         client.post("/api/coverage", json={"team_id": team_id, "date": "2026-08-03",
                                             "hour": h, "required": 1})
@@ -111,3 +112,50 @@ def test_run_plan_stores_break_hour_for_eight_hour_shift(client):
     assert a["end_hour"] - a["start_hour"] == 9
     assert a["break_hour"] is not None
     assert a["start_hour"] < a["break_hour"] < a["end_hour"]
+
+
+def _infeasible(monkeypatch):
+    from app.routers import plans as plans_router
+    from app.solver.engine import SolveResult
+    monkeypatch.setattr(plans_router, "solve_plan",
+                        lambda *a, **k: SolveResult(status="INFEASIBLE"))
+
+
+def test_run_infeasible_plan_returns_422_and_keeps_assignments(client, monkeypatch):
+    team_id, _ = seed(client)
+    plan = make_plan(client, team_id)
+    assert client.post(f"/api/plans/{plan['id']}/run").json()["assignments"] == 1
+
+    _infeasible(monkeypatch)
+    res = client.post(f"/api/plans/{plan['id']}/run")
+    assert res.status_code == 422
+    assert "ore da contratto" in res.json()["detail"]
+    detail = client.get(f"/api/plans/{plan['id']}").json()
+    assert len(detail["assignments"]) == 1
+    assert detail["plan"]["status"] == "solved"
+
+
+def test_extend_infeasible_plan_returns_422_and_saves_nothing(client, monkeypatch):
+    team_id, _ = seed(client)
+    plan = make_plan(client, team_id)
+    client.post(f"/api/plans/{plan['id']}/run")
+
+    _infeasible(monkeypatch)
+    res = client.post(f"/api/plans/{plan['id']}/extend", json={"weeks": 1})
+    assert res.status_code == 422
+    detail = client.get(f"/api/plans/{plan['id']}").json()
+    assert detail["plan"]["end_date"] == "2026-08-03"
+    assert len(detail["assignments"]) == 1
+    rows = client.get(
+        f"/api/coverage?team_id={team_id}&date_from=2026-08-10&date_to=2026-08-10").json()
+    assert rows == []
+
+
+def test_validate_reports_contract_days_after_manual_removal(client):
+    team_id, _ = seed(client)
+    plan = make_plan(client, team_id)
+    client.post(f"/api/plans/{plan['id']}/run")
+    res = client.put(f"/api/plans/{plan['id']}/assignments", json=[]).json()
+    v = [x for x in res["violations"] if x["code"] == "contract_days"]
+    assert v and v[0]["severity"] == "error"
+    assert v[0]["detail"] == "0 giorni < 1 da contratto"

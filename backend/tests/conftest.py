@@ -16,7 +16,7 @@ def client():
         poolclass=StaticPool,
     )
     Base.metadata.create_all(engine)
-    TestSession = sessionmaker(bind=engine)
+    TestSession = sessionmaker(bind=engine, autoflush=False)
 
     def override():
         db = TestSession()

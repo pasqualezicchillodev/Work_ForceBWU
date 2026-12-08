@@ -107,6 +107,8 @@ def confirm_action(action_id: int, db: Session = Depends(get_db)):
         _fail(db, action, f"Payload azione non valido: {e}", 400)
     except ToolError as e:
         _fail(db, action, str(e), 400)
+    except HTTPException as e:  # es. 422 di solve_and_store: il messaggio va all'utente
+        _fail(db, action, e.detail, e.status_code)
     except Exception:
         _fail(db, action, "Errore durante l'esecuzione dell'azione", 500)
     action.status = "confirmed"

@@ -3,7 +3,7 @@ def seed(client):
         "name": "Support", "service_hours": {"mon": [9, 18]}}).json()["id"]
     op_id = client.post("/api/operators", json={
         "name": "Anna", "daily_hours": 8, "skills": ["english"],
-        "team_ids": [team_id]}).json()["id"]
+        "max_days_per_week": 7, "team_ids": [team_id]}).json()["id"]
     client.post("/api/coverage", json={
         "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 1})
     return team_id, op_id
@@ -81,3 +81,19 @@ def test_extend_freezes_existing_assignments(client):
 def test_extend_unknown_plan_404(client):
     res = client.post("/api/plans/999/extend", json={"weeks": 1})
     assert res.status_code == 404
+
+
+def test_extend_solver_sees_copied_coverage(client):
+    # con una sessione senza autoflush (come in produzione) la copertura copiata
+    # deve comunque contare: required=2 con un solo operatore lascia un buco
+    # anche nella settimana nuova.
+    team_id, _ = seed(client)
+    client.post("/api/coverage", json={
+        "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 2})
+    plan = make_plan(client, team_id)
+    client.post(f"/api/plans/{plan['id']}/run")
+
+    res = client.post(f"/api/plans/{plan['id']}/extend", json={"weeks": 1})
+
+    assert res.status_code == 200
+    assert any(a.get("date") == "2026-08-10" for a in res.json()["alerts"]), res.json()["alerts"]

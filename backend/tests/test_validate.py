@@ -120,3 +120,38 @@ def test_clean_plan_no_findings():
     assignments = [AssignmentData(1, 1, MON, 9, 18, break_hour=13)]
     out = validate_assignments(assignments, [op()], [], coverage, DEFAULT_RULES)
     assert out == {"violations": [], "gaps": []}
+
+
+def _week_catalog():
+    from app.solver.catalog import ShiftSlot
+    return [ShiftSlot(1, MON + timedelta(days=i), 9, 17) for i in range(7)]
+
+
+def test_contract_days_violation_when_shift_removed():
+    days = [MON + timedelta(days=i) for i in range(4)]  # 4 su 5 dovuti
+    assigns = [AssignmentData(1, 1, d, 9, 17) for d in days]
+    out = validate_assignments(assigns, [op()], [], [], DEFAULT_RULES, catalog=_week_catalog())
+    v = [x for x in out["violations"] if x["code"] == "contract_days"]
+    assert len(v) == 1
+    assert v[0]["severity"] == "error" and v[0]["date"] == MON.isoformat()
+    assert v[0]["detail"] == "4 giorni < 5 da contratto"
+
+
+def test_contract_days_ok_when_complete_or_without_catalog():
+    days = [MON + timedelta(days=i) for i in range(5)]
+    assigns = [AssignmentData(1, 1, d, 9, 17) for d in days]
+    out = validate_assignments(assigns, [op()], [], [], DEFAULT_RULES, catalog=_week_catalog())
+    assert not any(x["code"] == "contract_days" for x in out["violations"])
+    out = validate_assignments([], [op()], [], [], DEFAULT_RULES)
+    assert not any(x["code"] == "contract_days" for x in out["violations"])
+
+
+def test_contract_days_reduced_by_absence():
+    # 3 giorni di assenza: dovuti 5 - 3 = 2 (i giorni disponibili sarebbero 4);
+    # 2 giorni assegnati bastano. Senza la sottrazione ne servirebbero 4.
+    absences = [AbsenceData(1, MON, MON + timedelta(days=2))]
+    days = [MON + timedelta(days=i) for i in range(3, 5)]
+    assigns = [AssignmentData(1, 1, d, 9, 17) for d in days]
+    out = validate_assignments(assigns, [op()], absences, [], DEFAULT_RULES,
+                               catalog=_week_catalog())
+    assert not any(x["code"] == "contract_days" for x in out["violations"])

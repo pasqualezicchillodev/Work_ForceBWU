@@ -77,12 +77,51 @@ def is_absent(op_id, day, start_hour, end_hour, absences) -> bool:
     return False
 
 
-def solve_plan(operators, absences, coverage, catalog, rules, pinned=()) -> SolveResult:
+def contract_days(max_days_per_week: int, week_len: int, available_days: int,
+                  min_rest_days: int, absent_days: int = 0) -> int:
+    """Giorni da lavorare in una settimana per contratto.
+
+    Settimana piena: min(giorni da contratto, 7 - riposi minimi); settimana parziale:
+    proporzione per difetto sui giorni presenti nel piano. Ogni giorno di assenza
+    intera (in un giorno di apertura) toglie un giorno; mai oltre i giorni disponibili."""
+    if week_len == 7:
+        base = min(max_days_per_week, 7 - min_rest_days)
+    else:
+        base = max_days_per_week * week_len // 7
+    return min(available_days, max(0, base - absent_days))
+
+
+def full_day_absences(op_id, days, absences) -> int:
+    """Quanti dei `days` sono coperti da un'assenza di giornata intera dell'operatore."""
+    return sum(1 for d in days
+               if any(a.operator_id == op_id and a.start_hour is None
+                      and a.start_date <= d <= a.end_date for a in absences))
+
+
+def operator_full_day_absences(op, wdates, teams_by_date, absences) -> int:
+    """Come `full_day_absences`, ma conta solo i giorni in cui almeno un team
+    dell'operatore ha uno slot nel catalogo (`teams_by_date`: data -> set di team)."""
+    open_days = [d for d in wdates if set(op.team_ids) & teams_by_date.get(d, set())]
+    return full_day_absences(op.id, open_days, absences)
+
+
+def week_len_in_range(week_date: Date, first: Date, last: Date) -> int:
+    """Giorni della settimana ISO di `week_date` compresi tra `first` e `last`
+    (i giorni di chiusura dei team non accorciano la settimana)."""
+    monday = week_date - timedelta(days=week_date.weekday())
+    return (min(monday + timedelta(days=6), last) - max(monday, first)).days + 1
+
+
+def solve_plan(operators, absences, coverage, catalog, rules, pinned=(), period=None) -> SolveResult:
     model = cp_model.CpModel()
     dates = sorted({s.date for s in catalog})
+    # periodo del piano: serve a non accorciare le settimane con giorni di chiusura
+    first, last = period or ((dates[0], dates[-1]) if dates else (None, None))
     slots_by_date = defaultdict(list)
+    teams_by_date = defaultdict(set)
     for i, s in enumerate(catalog):
         slots_by_date[s.date].append(i)
+        teams_by_date[s.date].add(s.team_id)
 
     # variabili: x[op, slot] solo se team abilitato e non assente
     x = {}
@@ -103,10 +142,12 @@ def solve_plan(operators, absences, coverage, catalog, rules, pinned=()) -> Solv
     slot_of = {(s.team_id, s.date, s.start_hour, s.end_hour, s.break_hour): i
                for i, s in enumerate(catalog)}
     unpinned = []
+    pinned_days = defaultdict(set)  # (operatore, settimana ISO) -> giorni con turno pinned
     for a in pinned:
         i = slot_of.get((a.team_id, a.date, a.start_hour, a.end_hour, a.break_hour))
         if i is not None and (a.operator_id, i) in x:
             model.Add(x[(a.operator_id, i)] == 1)
+            pinned_days[(a.operator_id, a.date.isocalendar()[:2])].add(a.date)
         else:
             unpinned.append(a)
 
@@ -132,11 +173,20 @@ def solve_plan(operators, absences, coverage, catalog, rules, pinned=()) -> Solv
         weeks[d.isocalendar()[:2]].append(d)
 
     for op in operators:
-        for wdates in weeks.values():
+        for wkey, wdates in weeks.items():
             days_worked = sum(worked[(op.id, d)] for d in wdates)
             model.Add(days_worked <= op.max_days_per_week)                 # H3
             if len(wdates) == 7:                                            # H4: solo settimane piene
                 model.Add(days_worked <= 7 - rules["min_rest_days_per_week"])
+            # H7: ore da contratto obbligatorie, le assenze le riducono
+            available = sum(1 for d in wdates if op_slot_vars(op.id, d))
+            due = contract_days(
+                op.max_days_per_week,
+                week_len_in_range(wdates[0], first, last), available,
+                rules["min_rest_days_per_week"],
+                operator_full_day_absences(op, wdates, teams_by_date, absences))
+            # i turni pinned restano anche se un'assenza arrivata dopo abbassa i giorni dovuti
+            model.Add(days_worked == max(due, len(pinned_days[(op.id, wkey)])))
 
     # H6: riposo minimo tra turni di giorni consecutivi
     min_rest = rules["min_rest_hours_between_shifts"]
@@ -228,16 +278,10 @@ def solve_plan(operators, absences, coverage, catalog, rules, pinned=()) -> Solv
             wh_terms.append(excess)
     week_homogeneity_excess = sum(wh_terms)  # int 0 se nessun termine
 
-    # Un turno superfluo può guadagnare al massimo weight_fairness per spread
-    # (weekend+serale = 2×weight_fairness); l'omogeneità è monotòna non-decrescente
-    # in un turno in più, quindi non contribuisce al guadagno. La penalità per
-    # turno deve superare 2×weight_fairness perché nessun turno inutile sia co-ottimo.
-    extra_penalty = rules["weight_fairness"] * 2 + 1
     model.Minimize(
         rules["weight_shortfall"] * total_slack
         + rules["weight_fairness"] * (weekend_spread + evening_spread)
         + rules.get("weight_week_homogeneity", 3) * week_homogeneity_excess
-        + extra_penalty * sum(x.values())
     )
 
     solver = cp_model.CpSolver()

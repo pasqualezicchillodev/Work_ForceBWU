@@ -46,10 +46,13 @@ def db_assignments_as_data(db: Session, plan_id: int) -> list[AssignmentData]:
 
 
 def run_validation(db: Session, plan: Plan) -> dict:
-    _, operators, absences, coverage = load_solver_inputs(db, plan)
+    teams, operators, absences, coverage = load_solver_inputs(db, plan)
     rules = {**DEFAULT_RULES, **plan.rules}
+    durations = sorted({o.daily_hours for o in operators}) or rules["shift_durations"]
+    catalog = generate_catalog(teams, plan.start_date, plan.end_date, durations)
     return validate_assignments(db_assignments_as_data(db, plan.id),
-                                operators, absences, coverage, rules)
+                                operators, absences, coverage, rules, catalog=catalog,
+                                period=(plan.start_date, plan.end_date))
 
 
 @router.post("", response_model=PlanOut)
@@ -91,7 +94,12 @@ def solve_and_store(db: Session, plan: Plan, pinned=()) -> dict:
     teams, operators, absences, coverage = load_solver_inputs(db, plan)
     durations = sorted({o.daily_hours for o in operators}) or rules["shift_durations"]
     catalog = generate_catalog(teams, plan.start_date, plan.end_date, durations)
-    result = solve_plan(operators, absences, coverage, catalog, rules, pinned=pinned)
+    result = solve_plan(operators, absences, coverage, catalog, rules, pinned=pinned,
+                        period=(plan.start_date, plan.end_date))
+    if result.status == "INFEASIBLE":
+        db.rollback()  # niente a metà (es. end_date spostata da extend_plan)
+        raise HTTPException(422, "Impossibile generare i turni rispettando le ore da contratto: "
+                                 "controlla giorni di apertura dei team, assenze e regole di riposo")
     db.query(Assignment).filter_by(plan_id=plan.id).delete()
     for a in result.assignments:
         db.add(Assignment(plan_id=plan.id, operator_id=a.operator_id, team_id=a.team_id,
@@ -146,9 +154,11 @@ def extend_plan(plan_id: int, data: PlanExtendIn, db: Session = Depends(get_db))
                                   required=c.required, required_skill=c.required_skill,
                                   skill=c.skill))
             copied += 1
-    db.commit()
+    # nessun commit qui: copertura copiata, end_date e turni vengono salvati
+    # insieme da solve_and_store; se il piano è impossibile si fa rollback di tutto.
 
     plan.end_date = new_end
+    db.flush()  # la sessione non ha autoflush: la query del solver deve vedere copertura e end_date
     pinned = [a for a in db_assignments_as_data(db, plan.id) if a.date <= old_end]
     result = solve_and_store(db, plan, pinned=pinned)
     return {**result, "extended_to": new_end.isoformat(), "coverage_copied": copied}
