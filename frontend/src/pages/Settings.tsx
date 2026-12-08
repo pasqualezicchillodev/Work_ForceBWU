@@ -97,7 +97,7 @@ export default function Settings() {
       <div>
         <h1 className="text-xl font-semibold text-neutral-900">Impostazioni</h1>
         <p className="mt-0.5 text-sm text-neutral-500">
-          Provider e credenziali dell&apos;assistente AI
+          Provider e credenziali di Frank, l&apos;assistente AI
         </p>
       </div>
       {error && <Alert tone="danger">{error}</Alert>}

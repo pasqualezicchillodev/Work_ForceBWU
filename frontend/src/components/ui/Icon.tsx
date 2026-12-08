@@ -16,7 +16,10 @@ export type IconName =
   | "chat"
   | "close"
   | "send"
-  | "warning";
+  | "warning"
+  | "popout"
+  | "dock"
+  | "chevron";
 
 const paths: Record<IconName, ReactNode> = {
   plans: (
@@ -74,6 +77,14 @@ const paths: Record<IconName, ReactNode> = {
   ),
   close: <path d="M18 6 6 18M6 6l12 12" />,
   send: <path d="M3 8h9M8.4 4.4 12 8l-3.6 3.6" />,
+  popout: <path d="M9.6 2.4h4v4M13.6 2.4 8 8M11.6 9.6v4h-9.2V4.4h4" />,
+  dock: (
+    <>
+      <rect x="2" y="3" width="12" height="10" rx="1.5" />
+      <path d="M10 3v10" />
+    </>
+  ),
+  chevron: <path d="M6 3.5 10.5 8 6 12.5" />,
   warning: (
     <>
       <path d="M8 2.6 14.4 13.4H1.6z" />

@@ -16,6 +16,10 @@ import { formatDayMonth } from "../lib/format";
 
 const empty = { name: "", team_ids: [] as number[], start_date: "", end_date: "" };
 
+// Colonne condivise da intestazione e righe; azioni a larghezza fissa,
+// altrimenti "auto" vale 0 nell'intestazione e le colonne si sfasano.
+const PLAN_COLS = "minmax(0,2.2fr) minmax(0,1fr) minmax(0,0.9fr) minmax(0,0.7fr) 9.5rem";
+
 const ABS_TYPES = [
   { key: "vacation", label: "Ferie", bar: "bg-brand-300" },
   { key: "permit", label: "Permessi", bar: "bg-warning-300" },
@@ -31,6 +35,9 @@ export default function Plans() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createPos, setCreatePos] = useState({ x: 0, y: 0 });
   const [running, setRunning] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ plan: Plan; x: number; y: number } | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
 
   const load = () => api<Plan[]>("/plans").then(setPlans);
@@ -146,7 +153,7 @@ export default function Plans() {
       <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-card">
         <div
           className="grid gap-0 border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-neutral-500"
-          style={{ gridTemplateColumns: "minmax(0,2.2fr) 1fr 0.9fr 0.7fr auto" }}
+          style={{ gridTemplateColumns: PLAN_COLS }}
         >
           <div>Piano</div>
           <div>Periodo</div>
@@ -159,14 +166,17 @@ export default function Plans() {
           return (
             <div
               key={p.id}
-              className="grid items-center gap-0 border-b border-neutral-100 px-4 py-3 last:border-0 hover:bg-neutral-50/80"
-              style={{ gridTemplateColumns: "minmax(0,2.2fr) 1fr 0.9fr 0.7fr auto" }}
+              className="relative grid cursor-pointer items-center gap-0 border-b border-neutral-100 px-4 py-3 last:border-0 hover:bg-neutral-50/80"
+              style={{ gridTemplateColumns: PLAN_COLS }}
             >
               <div className="min-w-0 pr-3">
                 <div className="flex items-center gap-2">
                   <Link
                     to={`/plans/${p.id}`}
-                    className="truncate font-medium text-neutral-900 hover:text-brand-700"
+                    // link esteso: il suo ::after copre tutta la riga, i pulsanti stanno sopra (z-10)
+                    className="truncate font-medium text-neutral-900 after:absolute after:inset-0 after:content-['']
+                      hover:text-brand-700 focus-visible:outline-none focus-visible:after:rounded-sm
+                      focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-brand-600"
                   >
                     {p.name}
                   </Link>
@@ -203,7 +213,7 @@ export default function Plans() {
                   <span className="text-neutral-400">—</span>
                 )}
               </div>
-              <div className="flex items-center justify-end gap-1">
+              <div className="relative z-10 flex items-center justify-end gap-1">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -217,20 +227,64 @@ export default function Plans() {
                   variant="ghost"
                   size="sm"
                   className="text-danger-600 hover:bg-danger-50"
-                  aria-label="Elimina piano"
-                  onClick={() => {
-                    setError(null);
-                    api(`/plans/${p.id}`, { method: "DELETE" })
-                      .then(load)
-                      .catch((e) => setError(e.message));
+                  aria-label={`Elimina piano ${p.name}`}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setConfirmDelete({ plan: p, x: r.right - 268, y: r.bottom + 6 });
                   }}
                 >
                   <Icon name="trash" size={13} />
                 </Button>
+                <Icon
+                  name="chevron"
+                  size={14}
+                  className="ml-1 shrink-0 text-neutral-400"
+                />
               </div>
             </div>
           );
         })}
+        {confirmDelete && (
+          <Popover
+            x={confirmDelete.x}
+            y={confirmDelete.y}
+            onDismiss={() => setConfirmDelete(null)}
+            aria-label="Conferma eliminazione"
+          >
+            <div className="space-y-3">
+              <div className="text-sm text-neutral-800">
+                Eliminare il piano <span className="font-semibold">{confirmDelete.plan.name}</span>?
+                <div className="mt-1 text-xs text-neutral-500">
+                  Si perdono anche i turni generati. L&apos;operazione non si può annullare.
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  autoFocus
+                  onClick={() => setConfirmDelete(null)}
+                >
+                  Annulla
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    const id = confirmDelete.plan.id;
+                    setConfirmDelete(null);
+                    setError(null);
+                    api(`/plans/${id}`, { method: "DELETE" })
+                      .then(load)
+                      .catch((e) => setError(e.message));
+                  }}
+                >
+                  Elimina
+                </Button>
+              </div>
+            </div>
+          </Popover>
+        )}
         {plans.length === 0 && (
           <div className="px-4 py-8 text-center text-sm text-neutral-500">
             Nessun piano. Creane uno per iniziare.

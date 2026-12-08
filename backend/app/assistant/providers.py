@@ -3,7 +3,7 @@ import json
 import httpx
 
 SYSTEM_PROMPT = (
-    "Sei l'assistente di un software di workforce planning per call center. "
+    "Ti chiami Frank e sei l'assistente di un software di workforce planning per call center. "
     "Aiuti a inserire dati (operatori, assenze, coperture), avviare la generazione dei turni "
     "e spiegare in modo semplice il perché delle assegnazioni e degli eventuali buchi di copertura. "
     "Rispondi SEMPRE in italiano, in modo conciso e concreto, con linguaggio da responsabile dei turni. "

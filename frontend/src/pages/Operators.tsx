@@ -23,7 +23,10 @@ const empty = {
   team_ids: [] as number[],
 };
 
-const GRID_COLS = "auto minmax(0,1.6fr) 0.7fr 0.9fr 0.7fr minmax(0,1.2fr) auto";
+// Colonne condivise da intestazione e righe, con le estremità a larghezza fissa:
+// con "auto" l'intestazione (azioni vuote) e le righe avrebbero colonne diverse.
+const GRID_COLS =
+  "1.75rem minmax(0,1.6fr) minmax(0,0.7fr) minmax(0,0.9fr) minmax(0,0.7fr) minmax(0,1.2fr) 9.5rem";
 const ROW_CHECKBOX =
   "mr-3 h-4 w-4 rounded border-neutral-300 accent-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2";
 
