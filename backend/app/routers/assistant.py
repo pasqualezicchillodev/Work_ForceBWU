@@ -6,7 +6,8 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from app.assistant import providers
-from app.assistant.tools import TOOLS, ToolError, execute_read, execute_write, is_write
+from app.assistant.tools import (TOOLS, ToolError, execute_read, execute_write, is_write,
+                                  payload_labels)
 from app.db import get_db
 from app.models import PendingAction, Setting
 
@@ -43,6 +44,8 @@ async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
             raise HTTPException(504, "Il provider AI non ha risposto in tempo: riprova o scegli un modello più veloce")
         except httpx.HTTPError:
             raise HTTPException(502, "Errore di rete verso il provider AI")
+        except providers.ProviderResponseError as e:
+            raise HTTPException(502, str(e))
         if not resp["tool_calls"]:
             reply = resp["text"] or ""
             break
@@ -55,7 +58,8 @@ async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
                 db.commit()
                 db.refresh(action)
                 pending.append({"id": action.id, "tool_name": action.tool_name,
-                                "payload": action.payload})
+                                "payload": action.payload,
+                                "labels": payload_labels(action.payload, db)})
                 result = {"status": "pending_confirmation", "action_id": action.id}
             else:
                 result = execute_read(tc["name"], tc["input"], db)

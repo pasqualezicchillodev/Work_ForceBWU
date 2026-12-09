@@ -92,3 +92,21 @@ def test_soft_alert_week_homogeneity():
     out = soft_alerts(assignments, [op(1, "Anna")], report, DEFAULT_RULES)
     kinds = [a["kind"] for a in out]
     assert "week_homogeneity" in kinds
+
+
+def test_soft_report_from_assignments_matches_solver_and_manual_edits():
+    # dopo una modifica manuale gli avvisi soft si ricalcolano dai turni: sui turni
+    # del solver devono dare lo stesso soft_report del solver.
+    from app.solver.catalog import ShiftSlot
+    from app.solver.diagnostics import soft_report_from_assignments
+    from app.solver.engine import CoverageData, solve_plan
+    sat, sun = date(2026, 8, 8), date(2026, 8, 9)
+    ops = [op(1, "Anna"), op(2, "Luca")]
+    catalog = [ShiftSlot(1, sat, 9, 17), ShiftSlot(1, sun, 9, 17)]
+    coverage = [CoverageData(1, sat, 9, 1), CoverageData(1, sun, 9, 1)]
+    r = solve_plan(ops, [], coverage, catalog, DEFAULT_RULES)
+    assert soft_report_from_assignments(r.assignments, ops, DEFAULT_RULES) == r.soft_report
+
+    manual = [AssignmentData(1, 1, sat, 9, 17), AssignmentData(1, 1, sun, 14, 22)]
+    assert soft_report_from_assignments(manual, ops, DEFAULT_RULES) == {
+        "weekend_spread": 2, "evening_spread": 1, "week_homogeneity_excess": 1}

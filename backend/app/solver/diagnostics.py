@@ -64,6 +64,32 @@ def _reason(op, gap, by_op_date, absences) -> str:
     return "available_tradeoff"
 
 
+def soft_report_from_assignments(assignments, operators, rules) -> dict:
+    """Le stesse misure soft del solver (equità weekend e serali, inizi diversi nella
+    settimana), calcolate su turni già fissati, es. dopo una modifica manuale."""
+    ids = {o.id for o in operators}
+    weekend: dict[int, int] = defaultdict(int)
+    evening: dict[int, int] = defaultdict(int)
+    starts = defaultdict(set)
+    for a in assignments:
+        if a.operator_id not in ids:
+            continue
+        if a.date.weekday() >= 5:
+            weekend[a.operator_id] += 1
+        if a.end_hour >= rules["evening_start_hour"]:
+            evening[a.operator_id] += 1
+        starts[(a.operator_id, a.date.isocalendar()[:2])].add(a.start_hour)
+
+    def spread(counts):
+        if len(ids) < 2:
+            return 0
+        values = [counts[i] for i in ids]
+        return max(values) - min(values)
+
+    return {"weekend_spread": spread(weekend), "evening_spread": spread(evening),
+            "week_homogeneity_excess": sum(len(s) - 1 for s in starts.values())}
+
+
 def soft_alerts(assignments, operators, soft_report, rules) -> list[dict]:
     if not soft_report:
         return []
