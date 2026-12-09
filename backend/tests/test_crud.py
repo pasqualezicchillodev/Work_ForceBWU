@@ -179,3 +179,50 @@ def test_absence_rejects_partial_or_invalid_hours_and_unknown_type(client):
     abs_id = res.json()["id"]
     assert client.put(f"/api/absences/{abs_id}", json={**base, "start_hour": 9}).status_code == 422
     assert client.get("/api/absences").json()[0]["end_hour"] == 13
+
+
+def _solved_plan_without_gaps(client, team_ids):
+    plan = client.post("/api/plans", json={"name": "W32", "team_ids": team_ids,
+                                           "start_date": "2026-08-03",
+                                           "end_date": "2026-08-03"}).json()["id"]
+    res = client.post(f"/api/plans/{plan}/run").json()
+    assert not [a for a in res["alerts"] if a["type"] == "COVERAGE_GAP"], res["alerts"]
+    return plan
+
+
+def test_delete_operator_refreshes_alerts_of_solved_plans(client):
+    # la cancellazione toglie i turni dell'operatore: il buco che lasciano deve
+    # comparire negli alert salvati (badge, tab Alert, Frank), non solo in /validate
+    team = client.post("/api/teams", json={"name": "T", "service_hours": {"mon": [9, 18]}}).json()["id"]
+    anna = client.post("/api/operators", json={"name": "Anna", "daily_hours": 8,
+                                               "max_days_per_week": 7, "team_ids": [team]}).json()["id"]
+    client.post("/api/coverage", json={"team_id": team, "date": "2026-08-03", "hour": 9, "required": 1})
+    plan = _solved_plan_without_gaps(client, [team])
+
+    assert client.delete(f"/api/operators/{anna}").status_code == 204
+
+    alerts = client.get(f"/api/plans/{plan}").json()["plan"]["alerts"]
+    gaps = [a for a in alerts if a["type"] == "COVERAGE_GAP" and a["hour"] == 9]
+    assert gaps, alerts
+    assert all(r["operator_id"] != anna for g in gaps for r in g["reasons"])
+    assert client.get("/api/plans").json()[0]["alerts"] == alerts
+
+
+def test_delete_team_drops_its_alerts_from_solved_plans(client):
+    keep = client.post("/api/teams", json={"name": "A", "service_hours": {"mon": [9, 18]}}).json()["id"]
+    old = client.post("/api/teams", json={"name": "B", "service_hours": {"mon": [9, 18]}}).json()["id"]
+    client.post("/api/operators", json={"name": "Anna", "daily_hours": 8,
+                                        "max_days_per_week": 7, "team_ids": [keep]})
+    client.post("/api/coverage", json={"team_id": keep, "date": "2026-08-03", "hour": 9, "required": 1})
+    # nessuno sul team B: il suo buco alle 10 è nell'alert del piano
+    client.post("/api/coverage", json={"team_id": old, "date": "2026-08-03", "hour": 10, "required": 1})
+    plan = client.post("/api/plans", json={"name": "W32", "team_ids": [keep, old],
+                                           "start_date": "2026-08-03",
+                                           "end_date": "2026-08-03"}).json()["id"]
+    res = client.post(f"/api/plans/{plan}/run").json()
+    assert [a for a in res["alerts"] if a["type"] == "COVERAGE_GAP" and a["team_id"] == old]
+
+    assert client.delete(f"/api/teams/{old}").status_code == 204
+
+    alerts = client.get(f"/api/plans/{plan}").json()["plan"]["alerts"]
+    assert not [a for a in alerts if a.get("team_id") == old], alerts

@@ -70,6 +70,15 @@ def run_validation(db: Session, plan: Plan, refresh_alerts: bool = False) -> dic
     return result
 
 
+def refresh_solved_plans_alerts(db: Session, plans) -> None:
+    """Ricalcola gli alert salvati dei piani già risolti dopo una cancellazione a
+    cascata (operatore, team): i turni o la copertura tolti cambiano i buchi."""
+    db.flush()  # sessione senza autoflush: la validazione deve vedere le cancellazioni
+    for plan in plans:
+        if plan.status == "solved":
+            run_validation(db, plan, refresh_alerts=True)
+
+
 @router.post("", response_model=PlanOut)
 def create_plan(data: PlanIn, db: Session = Depends(get_db)):
     plan = Plan(name=data.name, team_ids=data.team_ids, start_date=data.start_date,

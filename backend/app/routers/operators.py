@@ -3,7 +3,8 @@ from sqlalchemy.orm import Session
 
 from app.csv_upload import read_csv_upload
 from app.db import get_db
-from app.models import Absence, Assignment, Operator, Team
+from app.models import Absence, Assignment, Operator, Plan, Team
+from app.routers.plans import refresh_solved_plans_alerts
 from app.schemas import OperatorIn, OperatorOut, TeamAssignIn
 
 router = APIRouter(prefix="/api/operators", tags=["operators"])
@@ -60,12 +61,19 @@ def update_operator(operator_id: int, data: OperatorIn, db: Session = Depends(ge
 @router.delete("/{operator_id}", status_code=204)
 def delete_operator(operator_id: int, db: Session = Depends(get_db)):
     op = get_or_404(db, operator_id)
+    # piani da ricalcolare: quelli con i suoi turni e quelli dei suoi team, dove gli
+    # alert lo citano fra i motivi dei buchi
+    with_shifts = {pid for (pid,) in db.query(Assignment.plan_id).filter_by(operator_id=op.id)}
+    touched = [p for p in db.query(Plan).all()
+               if p.id in with_shifts or set(p.team_ids) & set(op.team_ids)]
     # SQLite qui non applica le foreign key: assenze e turni vanno tolti a mano, sennò
     # restano orfani. I turni spariscono anche dai piani passati: senza l'operatore il
     # piano non saprebbe a chi mostrarli e la validazione li segnalerebbe come errore.
     db.query(Absence).filter_by(operator_id=op.id).delete()
     db.query(Assignment).filter_by(operator_id=op.id).delete()
     db.delete(op)
+    # il piano resta, con i buchi lasciati dai turni tolti visibili negli alert
+    refresh_solved_plans_alerts(db, touched)
     db.commit()
 
 

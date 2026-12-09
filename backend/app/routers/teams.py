@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Assignment, CoverageRequirement, Operator, Plan, Team
+from app.routers.plans import refresh_solved_plans_alerts
 from app.schemas import TeamIn, TeamOut
 
 router = APIRouter(prefix="/api/teams", tags=["teams"])
@@ -52,6 +53,8 @@ def update_team(team_id: int, data: TeamIn, db: Session = Depends(get_db)):
 @router.delete("/{team_id}", status_code=204)
 def delete_team(team_id: int, db: Session = Depends(get_db)):
     team = get_or_404(db, team_id)
+    with_shifts = {pid for (pid,) in db.query(Assignment.plan_id).filter_by(team_id=team.id)}
+    touched = [p for p in db.query(Plan).all() if p.id in with_shifts or team.id in p.team_ids]
     # SQLite qui non applica le foreign key e team_ids è una lista JSON: copertura,
     # turni e riferimenti al team vanno tolti a mano, sennò restano orfani.
     db.query(CoverageRequirement).filter_by(team_id=team.id).delete()
@@ -61,4 +64,6 @@ def delete_team(team_id: int, db: Session = Depends(get_db)):
             # nuova lista: SQLAlchemy non rileva le modifiche in place sulle colonne JSON
             row.team_ids = [t for t in row.team_ids if t != team.id]
     db.delete(team)
+    # gli alert salvati dei piani toccati non devono citare il team né i suoi buchi
+    refresh_solved_plans_alerts(db, touched)
     db.commit()
