@@ -19,8 +19,8 @@ import {
   assignmentHours,
   datesOf,
   dayStats,
-  enAt,
   plannedAt,
+  skilledAt,
 } from "../lib/planMath";
 
 export default function PlanDetailPage() {
@@ -122,7 +122,7 @@ export default function PlanDetailPage() {
     if (!detail) return null;
     const dates = datesOf(detail.plan.start_date, detail.plan.end_date);
     const planned = plannedAt(detail.assignments);
-    const skilled = enAt(detail.assignments, operators);
+    const skilled = skilledAt(detail.assignments, operators);
     const stats = dayStats(dates, coverage, planned, skilled);
     const totReq = stats.reduce((s, d) => s + d.required, 0);
     const totMiss = stats.reduce((s, d) => s + d.missing, 0);

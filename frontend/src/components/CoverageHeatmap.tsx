@@ -1,7 +1,7 @@
 import { Coverage, PlanDetail, Team } from "../api/client";
 import { coverageClass } from "../lib/heatmap";
 import { dowShort } from "../lib/format";
-import { datesOf, dowIndex, plannedAt, serviceWindow } from "../lib/planMath";
+import { datesOf, dowIndex, hourCoverage, plannedAt, serviceWindow } from "../lib/planMath";
 
 interface Props {
   detail: PlanDetail;
@@ -33,11 +33,6 @@ export default function CoverageHeatmap({ detail, coverage, teams }: Props) {
 
   const cols = `200px repeat(${dates.length}, minmax(0, 1fr))`;
   const minWidth = 200 + dates.length * 70;
-
-  const req = (date: string, hour: number) =>
-    coverage
-      .filter((c) => c.date === date && c.hour === hour)
-      .reduce((s, c) => s + c.required, 0);
 
   return (
     <div className="space-y-3">
@@ -82,8 +77,8 @@ export default function CoverageHeatmap({ detail, coverage, teams }: Props) {
                 {pad(h)}:00–{pad(h + 1)}:00
               </div>
               {dates.map((d) => {
-                const r = req(d, h);
-                const p = planned[`${d}|${h}`] ?? 0;
+                // covered, not staffed: a team's surplus does not fill another team's gap
+                const { required: r, covered: p } = hourCoverage(coverage, planned, d, h);
                 return (
                   <div
                     key={d}

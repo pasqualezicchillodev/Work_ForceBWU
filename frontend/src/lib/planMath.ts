@@ -25,38 +25,75 @@ export function serviceWindow(teams: Team[]): { h0: number; h1: number; span: nu
   return { h0, h1, span: h1 - h0 };
 }
 
-/** Hour-bucket staffed counts, skipping break_hour. Key = `${date}|${hour}`. */
+/** Hour-bucket staffed counts per team, skipping break_hour. Key = `${team_id}|${date}|${hour}`. */
 export function plannedAt(assignments: Assignment[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const a of assignments) {
     for (let h = a.start_hour; h < a.end_hour; h++) {
       if (a.break_hour === h) continue;
-      const key = `${a.date}|${h}`;
+      const key = `${a.team_id}|${a.date}|${h}`;
       out[key] = (out[key] ?? 0) + 1;
     }
   }
   return out;
 }
 
-/** Same as plannedAt but only operators whose skills include `skill` (default english). */
-export function enAt(
+/**
+ * Same as plannedAt, counted once for every skill the operator has.
+ * Key = `${team_id}|${date}|${hour}|${skill}`, so each coverage row reads its own skill.
+ */
+export function skilledAt(
   assignments: Assignment[],
-  operators: Operator[],
-  skill = "english",
+  operators: Pick<Operator, "id" | "skills">[],
 ): Record<string, number> {
-  const skilled = new Set(
-    operators.filter((o) => o.skills.includes(skill)).map((o) => o.id),
-  );
+  const skillsOf = new Map(operators.map((o) => [o.id, o.skills]));
   const out: Record<string, number> = {};
   for (const a of assignments) {
-    if (!skilled.has(a.operator_id)) continue;
+    const skills = skillsOf.get(a.operator_id) ?? [];
     for (let h = a.start_hour; h < a.end_hour; h++) {
       if (a.break_hour === h) continue;
-      const key = `${a.date}|${h}`;
-      out[key] = (out[key] ?? 0) + 1;
+      for (const skill of skills) {
+        const key = `${a.team_id}|${a.date}|${h}|${skill}`;
+        out[key] = (out[key] ?? 0) + 1;
+      }
     }
   }
   return out;
+}
+
+export type CoverageRow = Pick<
+  Coverage,
+  "team_id" | "date" | "hour" | "required" | "required_skill" | "skill"
+>;
+
+/** Shortfall of one coverage row, as the backend computes it: only its team, only its skill. */
+function rowGap(
+  c: CoverageRow,
+  planned: Record<string, number>,
+  skilled: Record<string, number>,
+): { missing: number; missingSkill: number } {
+  const key = `${c.team_id}|${c.date}|${c.hour}`;
+  return {
+    missing: Math.max(0, c.required - (planned[key] ?? 0)),
+    missingSkill: Math.max(0, c.required_skill - (skilled[`${key}|${c.skill}`] ?? 0)),
+  };
+}
+
+/** Heads required and covered at one date/hour: a team's surplus never fills another team's shortfall. */
+export function hourCoverage(
+  coverage: CoverageRow[],
+  planned: Record<string, number>,
+  date: string,
+  hour: number,
+): { required: number; covered: number } {
+  let required = 0;
+  let missing = 0;
+  for (const c of coverage) {
+    if (c.date !== date || c.hour !== hour) continue;
+    required += c.required;
+    missing += rowGap(c, planned, {}).missing;
+  }
+  return { required, covered: required - missing };
 }
 
 export interface DayStat {
@@ -66,40 +103,26 @@ export interface DayStat {
   gapCells: number;
 }
 
-/** Per-day coverage totals from requirement rows vs planned hour buckets. */
+/** Per-day coverage totals from requirement rows (one per team/date/hour) vs planned hour buckets. */
 export function dayStats(
   days: string[],
-  coverage: Pick<Coverage, "date" | "hour" | "required" | "required_skill">[],
+  coverage: CoverageRow[],
   planned: Record<string, number>,
-  skilled: Record<string, number> = {},
+  skilled: Record<string, number>,
 ): DayStat[] {
-  const reqByKey = new Map<string, { required: number; required_skill: number }>();
+  const byDate = new Map<string, DayStat>(
+    days.map((date) => [date, { date, required: 0, missing: 0, gapCells: 0 }]),
+  );
   for (const c of coverage) {
-    const key = `${c.date}|${c.hour}`;
-    const cur = reqByKey.get(key) ?? { required: 0, required_skill: 0 };
-    cur.required += c.required;
-    cur.required_skill += c.required_skill;
-    reqByKey.set(key, cur);
+    const stat = byDate.get(c.date);
+    if (!stat) continue;
+    if (c.required <= 0 && c.required_skill <= 0) continue;
+    const { missing, missingSkill } = rowGap(c, planned, skilled);
+    stat.required += c.required;
+    stat.missing += missing;
+    if (missing > 0 || missingSkill > 0) stat.gapCells++;
   }
-
-  return days.map((date) => {
-    let required = 0;
-    let missing = 0;
-    let gapCells = 0;
-    for (const [key, r] of reqByKey) {
-      if (!key.startsWith(`${date}|`)) continue;
-      if (r.required <= 0 && r.required_skill <= 0) continue;
-      const hour = Number(key.slice(date.length + 1));
-      const pl = planned[`${date}|${hour}`] ?? 0;
-      const en = skilled[`${date}|${hour}`] ?? 0;
-      const miss = Math.max(0, r.required - pl);
-      const missEn = Math.max(0, r.required_skill - en);
-      required += r.required;
-      missing += miss;
-      if (miss > 0 || missEn > 0) gapCells++;
-    }
-    return { date, required, missing, gapCells };
-  });
+  return days.map((date) => byDate.get(date)!);
 }
 
 export interface WeekBand {

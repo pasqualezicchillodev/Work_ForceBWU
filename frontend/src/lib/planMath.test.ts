@@ -3,9 +3,11 @@ import type { Assignment, Team } from "../api/client";
 import {
   datesOf,
   dayStats,
+  hourCoverage,
   plannedAt,
   serviceWindow,
   shiftGeometry,
+  skilledAt,
   weekBands,
 } from "./planMath";
 
@@ -114,23 +116,79 @@ describe("dayStats / plannedAt", () => {
     ];
     const planned = plannedAt(assignments);
     // 9–12, 14–17 staffed; 13 is break → not planned
-    expect(planned["2026-06-08|12"]).toBe(1);
-    expect(planned["2026-06-08|13"]).toBeUndefined();
-    expect(planned["2026-06-08|14"]).toBe(1);
+    expect(planned["1|2026-06-08|12"]).toBe(1);
+    expect(planned["1|2026-06-08|13"]).toBeUndefined();
+    expect(planned["1|2026-06-08|14"]).toBe(1);
 
     const stats = dayStats(
       ["2026-06-08"],
       [
-        { date: "2026-06-08", hour: 12, required: 1, required_skill: 0 },
-        { date: "2026-06-08", hour: 13, required: 1, required_skill: 0 },
-        { date: "2026-06-08", hour: 19, required: 2, required_skill: 0 },
+        { team_id: 1, date: "2026-06-08", hour: 12, required: 1, required_skill: 0, skill: "english" },
+        { team_id: 1, date: "2026-06-08", hour: 13, required: 1, required_skill: 0, skill: "english" },
+        { team_id: 1, date: "2026-06-08", hour: 19, required: 2, required_skill: 0, skill: "english" },
       ],
       planned,
+      {},
     );
     expect(stats[0].required).toBe(4);
     // hour 13: break → miss 1; hour 19: unstaffed → miss 2; hour 12 covered
     expect(stats[0].missing).toBe(3);
     // gap cells: 13 and 19
     expect(stats[0].gapCells).toBe(2);
+  });
+});
+
+describe("dayStats con più team e skill per riga", () => {
+  const shift = (operator_id: number, team_id: number): Assignment => ({
+    operator_id,
+    team_id,
+    date: "2026-06-08",
+    start_hour: 9,
+    end_hour: 10,
+    break_hour: null,
+  });
+  const row = (team_id: number, required: number, required_skill = 0, skill = "english") => ({
+    team_id,
+    date: "2026-06-08",
+    hour: 9,
+    required,
+    required_skill,
+    skill,
+  });
+
+  it("gli operatori del team B non coprono il fabbisogno del team A", () => {
+    const assignments = [shift(1, 2), shift(2, 2)];
+    const stats = dayStats(
+      ["2026-06-08"],
+      [row(1, 2), row(2, 0)],
+      plannedAt(assignments),
+      skilledAt(assignments, []),
+    );
+    expect(stats[0].required).toBe(2);
+    expect(stats[0].missing).toBe(2);
+    expect(stats[0].gapCells).toBe(1);
+    // heatmap cell: 0 of 2 covered, not 2/2
+    expect(hourCoverage([row(1, 2), row(2, 0)], plannedAt(assignments), "2026-06-08", 9)).toEqual({
+      required: 2,
+      covered: 0,
+    });
+  });
+
+  it("la skill richiesta è quella della riga, non sempre english", () => {
+    const operators = [
+      { id: 1, skills: ["english"] },
+      { id: 2, skills: ["spanish"] },
+    ];
+    const coverage = [row(1, 1, 1, "spanish")];
+    const onlyEnglish = [shift(1, 1)];
+    expect(
+      dayStats(["2026-06-08"], coverage, plannedAt(onlyEnglish), skilledAt(onlyEnglish, operators))[0]
+        .gapCells,
+    ).toBe(1);
+    const spanish = [shift(2, 1)];
+    expect(
+      dayStats(["2026-06-08"], coverage, plannedAt(spanish), skilledAt(spanish, operators))[0]
+        .gapCells,
+    ).toBe(0);
   });
 });

@@ -20,6 +20,7 @@ import {
   plannedAt,
   serviceWindow,
   shiftGeometry,
+  skilledAt,
   weekBands,
 } from "../lib/planMath";
 
@@ -114,7 +115,7 @@ export default function ScheduleGrid({
   const multiTeam = detail.plan.team_ids.length > 1;
 
   const planned = plannedAt(assignments);
-  const stats = dayStats(dates, coverage, planned);
+  const stats = dayStats(dates, coverage, planned, skilledAt(assignments, operators));
   const hoursByDate: Record<string, number> = {};
   for (const a of assignments) {
     hoursByDate[a.date] = (hoursByDate[a.date] ?? 0) + assignmentHours(a);
