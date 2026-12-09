@@ -5,6 +5,7 @@ from app.csv_upload import read_csv_upload
 from app.db import get_db
 from app.models import Absence, Assignment, Operator, Plan, Team
 from app.routers.plans import refresh_solved_plans_alerts
+from app.routers.teams import check_teams_exist
 from app.schemas import OperatorIn, OperatorOut, TeamAssignIn
 
 router = APIRouter(prefix="/api/operators", tags=["operators"])
@@ -24,6 +25,7 @@ def list_operators(db: Session = Depends(get_db)):
 
 @router.post("", response_model=OperatorOut)
 def create_operator(data: OperatorIn, db: Session = Depends(get_db)):
+    check_teams_exist(db, data.team_ids)
     op = Operator(**data.model_dump())
     db.add(op)
     db.commit()
@@ -51,6 +53,7 @@ def assign_team(data: TeamAssignIn, db: Session = Depends(get_db)):
 @router.put("/{operator_id}", response_model=OperatorOut)
 def update_operator(operator_id: int, data: OperatorIn, db: Session = Depends(get_db)):
     op = get_or_404(db, operator_id)
+    check_teams_exist(db, data.team_ids)
     for k, v in data.model_dump().items():
         setattr(op, k, v)
     db.commit()

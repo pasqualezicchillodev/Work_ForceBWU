@@ -122,6 +122,9 @@ def refresh_solved_plans_alerts(db: Session, plans) -> None:
 
 @router.post("", response_model=PlanOut)
 def create_plan(data: PlanIn, db: Session = Depends(get_db)):
+    from app.routers.teams import check_teams_exist  # teams importa già questo modulo
+
+    check_teams_exist(db, data.team_ids)
     plan = Plan(name=data.name, team_ids=data.team_ids, start_date=data.start_date,
                 end_date=data.end_date, rules=data.rules.model_dump())
     db.add(plan)

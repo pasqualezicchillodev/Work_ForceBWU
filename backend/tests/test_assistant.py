@@ -390,3 +390,26 @@ def test_malformed_tool_arguments_from_provider_is_502(client, monkeypatch):
     assert res.status_code == 502
     assert "list_teams" in res.json()["detail"]
     assert "non valid" in res.json()["detail"]
+
+
+def test_confirm_create_operator_with_deleted_team_fails(client, monkeypatch):
+    # Frank propone l'operatore nel team 5, l'utente cancella il team e poi conferma:
+    # l'operatore non deve nascere con il riferimento al team cancellato
+    configure(client)
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [{"id": "t1", "name": "create_operator", "input": {
+            "name": "Maria", "daily_hours": 8, "team_ids": [team_id]}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "aggiungi Maria"}]}).json()
+    action_id = res["pending_actions"][0]["id"]
+    assert client.delete(f"/api/teams/{team_id}").status_code == 204
+
+    confirmed = client.post(f"/api/assistant/actions/{action_id}/confirm")
+    assert confirmed.status_code == 404
+    assert confirmed.json()["detail"] == f"Team non trovati: [{team_id}]"
+    assert client.get("/api/operators").json() == []
+    again = client.post(f"/api/assistant/actions/{action_id}/confirm")
+    assert again.status_code == 409 and "failed" in again.json()["detail"]

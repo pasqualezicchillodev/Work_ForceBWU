@@ -159,10 +159,10 @@ def execute_write(name: str, args: dict, db) -> dict:
     if error := _missing(name, args):
         raise ToolError(error)
     if name == "create_operator":
-        op = Operator(**OperatorIn(**args).model_dump())
-        db.add(op)
-        db.commit()
-        db.refresh(op)
+        # la stessa route REST: anche i team devono esistere (l'azione può essere
+        # confermata dopo che il team è stato cancellato)
+        from app.routers.operators import create_operator
+        op = create_operator(OperatorIn(**args), db)
         return {"created": OperatorOut.model_validate(op).model_dump()}
     if name == "create_absence":
         # la stessa route REST: AbsenceIn (date in ordine) e check_operator

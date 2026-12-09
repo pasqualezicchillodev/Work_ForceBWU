@@ -17,6 +17,15 @@ def get_or_404(db: Session, team_id: int) -> Team:
     return team
 
 
+def check_teams_exist(db: Session, team_ids) -> None:
+    """I team_ids di operatori e piani: un id inesistente è proprio il riferimento
+    orfano che delete_team toglie, non deve rientrare da una creazione o modifica."""
+    found = {tid for (tid,) in db.query(Team.id).filter(Team.id.in_(team_ids))}
+    missing = set(team_ids) - found
+    if missing:
+        raise HTTPException(404, f"Team non trovati: {sorted(missing)}")
+
+
 def commit_unique_name(db: Session):
     # il nome del team è UNIQUE: un doppione va segnalato, non diventare un 500
     try:

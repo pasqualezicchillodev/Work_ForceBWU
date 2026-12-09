@@ -248,3 +248,22 @@ def test_delete_operator_not_blocked_by_other_plan_with_invalid_stored_rules(cli
     assert client.delete(f"/api/operators/{anna}").status_code == 204
     assert client.get("/api/operators").json() == []
     assert client.get(f"/api/plans/{plan}").json()["assignments"] == []
+
+
+def test_operator_and_plan_reject_unknown_team_ids(client):
+    # un team inesistente è il riferimento orfano che delete_team toglie: non deve
+    # rientrare da create/update dell'operatore o dalla creazione di un piano
+    team = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    res = client.post("/api/operators", json={"name": "X", "team_ids": [team, 999]})
+    assert res.status_code == 404
+    assert res.json()["detail"] == "Team non trovati: [999]"
+    assert client.get("/api/operators").json() == []
+
+    op = client.post("/api/operators", json={"name": "X", "team_ids": [team]}).json()["id"]
+    assert client.put(f"/api/operators/{op}", json={"name": "X", "team_ids": [999]}).status_code == 404
+    assert client.get("/api/operators").json()[0]["team_ids"] == [team]
+
+    res = client.post("/api/plans", json={"name": "P", "team_ids": [999],
+                                          "start_date": "2026-08-03", "end_date": "2026-08-03"})
+    assert res.status_code == 404
+    assert client.get("/api/plans").json() == []
