@@ -1,9 +1,10 @@
-fastapi
-uvicorn[standard]
-sqlalchemy>=2.0
-alembic
-pydantic>=2.0
-ortools>=9.8
-httpx
-pytest
-python-multipart
+# Runtime dependencies. Lower bounds are the versions the test suite runs on;
+# upper bounds stop a future major release from breaking a fresh install.
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+sqlalchemy>=2.0,<3
+alembic>=1.13,<2
+pydantic>=2.7,<3
+ortools>=9.10,<10
+httpx>=0.27,<1
+python-multipart>=0.0.9,<1

@@ -1,5 +1,8 @@
 # Work_ForceBWU
 
+[![CI](https://github.com/pasqualezicchillodev/Work_ForceBWU/actions/workflows/ci.yml/badge.svg)](https://github.com/pasqualezicchillodev/Work_ForceBWU/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Shift planning for teams that must cover opening hours every day.
 
 May the Work_Force Be With You.
@@ -56,26 +59,44 @@ Node and `npm` are used only in `frontend/`.
 
 ## Getting started
 
-The commands below are for Windows PowerShell. In Git Bash, activate the virtual
-environment with `source .venv/Scripts/activate` instead.
+You need Python 3.12 or newer and Node.js 20 or newer. Download the source code of the
+[latest release](https://github.com/pasqualezicchillodev/Work_ForceBWU/releases/latest), or
+clone the repository:
+
+```bash
+git clone https://github.com/pasqualezicchillodev/Work_ForceBWU.git
+cd Work_ForceBWU
+```
 
 ### Backend (port 8000)
 
-First time:
+First time, on macOS or Linux:
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head              # creates backend/workforce.db; the app does not create tables itself
+```
+
+First time, on Windows PowerShell:
 
 ```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1      # if blocked: Set-ExecutionPolicy -Scope Process Bypass
 pip install -r requirements.txt
-alembic upgrade head              # creates backend/workforce.db; the app does not create tables itself
+alembic upgrade head
 ```
 
-Every time:
+In Git Bash on Windows, activate the virtual environment with
+`source .venv/Scripts/activate`.
 
-```powershell
+Every time, activate the virtual environment as above, then:
+
+```bash
 cd backend
-.\.venv\Scripts\Activate.ps1
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -84,7 +105,7 @@ again.
 
 ### Frontend (port 5173)
 
-```powershell
+```bash
 cd frontend
 npm ci
 npm run dev
@@ -128,10 +149,21 @@ Assistenza Clienti,2027-01-04,09:00,3,1
 
 ## Tests
 
-```powershell
-cd backend; .\.venv\Scripts\python.exe -m pytest -q
-cd frontend; npm test; npx tsc -b
+Install the test dependencies once, with the virtual environment active:
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
 ```
+
+Then:
+
+```bash
+cd backend && python -m pytest -q
+cd frontend && npm test && npx tsc -b
+```
+
+The CI runs both suites on every pull request.
 
 ## Project layout
 
@@ -160,11 +192,14 @@ PRODUCT.md           product and design principles
 - Data lives in `backend/workforce.db`, a SQLite file that is not committed.
 - The assistant's API key is stored in plain text in that database. It is never sent back to
   the browser.
+- The app is meant to run on your own computer, for one planner at a time. It has no login:
+  do not expose the backend on a network. See [SECURITY.md](SECURITY.md).
 
 ## Contributing
 
-- Work goes into `develop` through pull requests. `main` receives `develop` after review.
-- Every change to application code comes with a test that fails without it. Run both test
-  suites before opening a pull request.
-- If a change makes this README wrong or incomplete (a feature, a command, a file format, an
-  AI provider), update the README in the same pull request.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull
+request, and see [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
+
+## License
+
+[MIT](LICENSE) © 2026 Pasquale Zicchillo
