@@ -44,6 +44,8 @@ async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
             raise HTTPException(504, "Il provider AI non ha risposto in tempo: riprova o scegli un modello più veloce")
         except httpx.HTTPError:
             raise HTTPException(502, "Errore di rete verso il provider AI")
+        except providers.ProviderResponseError as e:
+            raise HTTPException(502, str(e))
         if not resp["tool_calls"]:
             reply = resp["text"] or ""
             break

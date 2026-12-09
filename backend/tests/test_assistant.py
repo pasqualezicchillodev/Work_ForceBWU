@@ -371,3 +371,22 @@ def test_pending_action_shows_names_not_only_ids(client, monkeypatch):
     assert coverage["labels"] == {"team_id": "inesistente"}
     assert run["labels"] == {"plan_id": "W32"}
     assert absence["payload"]["operator_id"] == op_id   # l'id resta disponibile
+
+
+def test_malformed_tool_arguments_from_provider_is_502(client, monkeypatch):
+    # Un provider compatibile OpenAI che manda argomenti del tool non JSON non deve
+    # far cadere la chat con un 500 generico: è una risposta difettosa del provider.
+    client.put("/api/settings/assistant", json={
+        "provider": "openai", "api_key": "test-key", "base_url": "", "model": ""})
+
+    async def fake_post(url, headers, body):
+        return {"choices": [{"message": {"content": None, "tool_calls": [{
+            "id": "c1", "type": "function",
+            "function": {"name": "list_teams", "arguments": "{"}}]}}]}
+
+    monkeypatch.setattr("app.assistant.providers._post", fake_post)
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "che team ci sono?"}]})
+    assert res.status_code == 502
+    assert "list_teams" in res.json()["detail"]
+    assert "non valid" in res.json()["detail"]
