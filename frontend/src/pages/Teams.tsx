@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, Operator, Team } from "../api/client";
 import { Alert, Button, Card, Icon, Input, PageScroll } from "../components/ui";
+import ConfirmDelete from "../components/ConfirmDelete";
+import { teamDeleteWarning } from "../lib/deleteWarning";
 import { initials } from "../lib/format";
 import { DAYS, parseHours } from "../lib/serviceHours";
 
@@ -13,6 +15,12 @@ export default function Teams() {
   const [hours, setHours] = useState<Record<string, string>>(emptyHours());
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    team: Team;
+    assigned: number;
+    x: number;
+    y: number;
+  } | null>(null);
   const [formOpen, setFormOpen] = useState(true);
 
   const load = () => api<Team[]>("/teams").then(setTeams);
@@ -110,11 +118,14 @@ export default function Teams() {
                       variant="ghost"
                       size="sm"
                       className="text-danger-600 hover:bg-danger-50"
-                      onClick={() => {
-                        setError(null);
-                        api(`/teams/${t.id}`, { method: "DELETE" })
-                          .then(load)
-                          .catch((e) => setError(e.message));
+                      onClick={(e) => {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setConfirmDelete({
+                          team: t,
+                          assigned: assigned.length,
+                          x: r.right - 268,
+                          y: r.bottom + 6,
+                        });
                       }}
                     >
                       Elimina
@@ -172,6 +183,27 @@ export default function Teams() {
               </div>
             );
           })}
+          {confirmDelete && (
+            <ConfirmDelete
+              x={confirmDelete.x}
+              y={confirmDelete.y}
+              question={
+                <>
+                  Eliminare il team <span className="font-semibold">{confirmDelete.team.name}</span>?
+                </>
+              }
+              detail={teamDeleteWarning(confirmDelete.assigned)}
+              onCancel={() => setConfirmDelete(null)}
+              onConfirm={() => {
+                const id = confirmDelete.team.id;
+                setConfirmDelete(null);
+                setError(null);
+                api(`/teams/${id}`, { method: "DELETE" })
+                  .then(load)
+                  .catch((e) => setError(e.message));
+              }}
+            />
+          )}
           {teams.length === 0 && (
             <p className="text-sm text-neutral-500">Nessun team. Creane uno.</p>
           )}
