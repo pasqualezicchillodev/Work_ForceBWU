@@ -124,3 +124,20 @@ def test_deleted_team_data_not_inherited_by_new_team(client):
     detail = client.get(f"/api/plans/{plan}").json()
     assert detail["plan"]["team_ids"] == [keep]
     assert detail["assignments"] == []
+
+
+def test_duplicate_team_name_returns_409(client):
+    first = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    other = client.post("/api/teams", json={"name": "Sales"}).json()["id"]
+
+    res = client.post("/api/teams", json={"name": "Support"})
+    assert res.status_code == 409
+    assert res.json()["detail"] == "Team già esistente"
+
+    res = client.put(f"/api/teams/{other}", json={"name": "Support"})
+    assert res.status_code == 409
+    assert res.json()["detail"] == "Team già esistente"
+
+    # rinominare un team con il proprio nome resta ammesso, e la sessione è ancora usabile
+    assert client.put(f"/api/teams/{first}", json={"name": "Support"}).status_code == 200
+    assert sorted(t["name"] for t in client.get("/api/teams").json()) == ["Sales", "Support"]

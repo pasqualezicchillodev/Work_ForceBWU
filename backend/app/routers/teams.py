@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -15,6 +16,15 @@ def get_or_404(db: Session, team_id: int) -> Team:
     return team
 
 
+def commit_unique_name(db: Session):
+    # il nome del team è UNIQUE: un doppione va segnalato, non diventare un 500
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Team già esistente")
+
+
 @router.get("", response_model=list[TeamOut])
 def list_teams(db: Session = Depends(get_db)):
     return db.query(Team).all()
@@ -24,7 +34,7 @@ def list_teams(db: Session = Depends(get_db)):
 def create_team(data: TeamIn, db: Session = Depends(get_db)):
     team = Team(**data.model_dump())
     db.add(team)
-    db.commit()
+    commit_unique_name(db)
     db.refresh(team)
     return team
 
@@ -34,7 +44,7 @@ def update_team(team_id: int, data: TeamIn, db: Session = Depends(get_db)):
     team = get_or_404(db, team_id)
     for k, v in data.model_dump().items():
         setattr(team, k, v)
-    db.commit()
+    commit_unique_name(db)
     db.refresh(team)
     return team
 
