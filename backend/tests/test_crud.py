@@ -226,3 +226,25 @@ def test_delete_team_drops_its_alerts_from_solved_plans(client):
 
     alerts = client.get(f"/api/plans/{plan}").json()["plan"]["alerts"]
     assert not [a for a in alerts if a.get("team_id") == old], alerts
+
+
+def test_delete_operator_not_blocked_by_other_plan_with_invalid_stored_rules(client):
+    # un piano salvato con regole non valide non si può ricalcolare (422), ma non deve
+    # impedire di cancellare un operatore del suo team
+    from app.db import get_db
+    from app.main import app
+    from app.models import Plan
+
+    team = client.post("/api/teams", json={"name": "T", "service_hours": {"mon": [9, 18]}}).json()["id"]
+    anna = client.post("/api/operators", json={"name": "Anna", "daily_hours": 8,
+                                               "max_days_per_week": 7, "team_ids": [team]}).json()["id"]
+    client.post("/api/coverage", json={"team_id": team, "date": "2026-08-03", "hour": 9, "required": 1})
+    plan = _solved_plan_without_gaps(client, [team])
+    db = next(app.dependency_overrides[get_db]())
+    db.get(Plan, plan).rules = {"min_rest_hours_between_shifts": None}
+    db.commit()
+    db.close()
+
+    assert client.delete(f"/api/operators/{anna}").status_code == 204
+    assert client.get("/api/operators").json() == []
+    assert client.get(f"/api/plans/{plan}").json()["assignments"] == []

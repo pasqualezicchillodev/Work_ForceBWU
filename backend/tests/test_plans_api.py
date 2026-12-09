@@ -1,3 +1,6 @@
+from datetime import date as Date
+
+
 def seed(client):
     team_id = client.post("/api/teams", json={
         "name": "Support", "service_hours": {"mon": [9, 18]}}).json()["id"]
@@ -240,3 +243,90 @@ def test_manual_edit_covering_gap_clears_stale_alert(client):
     alerts = client.get(f"/api/plans/{plan['id']}").json()["plan"]["alerts"]
     assert not [a for a in alerts if a["type"] == "COVERAGE_GAP" and a["hour"] == 9], alerts
     assert client.get("/api/plans").json()[0]["alerts"] == alerts
+
+
+def _write_db(change):
+    """Scrive direttamente nel DB, come i dati salvati prima dei controlli d'ingresso."""
+    from app.db import get_db
+    from app.main import app
+
+    db = next(app.dependency_overrides[get_db]())
+    change(db)
+    db.commit()
+    db.close()
+
+
+def test_run_with_invalid_stored_rules_returns_422_not_500(client):
+    # regole salvate prima di PlanRules: il piano non ha un PUT, quindi l'errore deve
+    # dire quale piano e cosa non va, non diventare un 500 a /run, /validate e PUT
+    from app.models import Plan
+
+    team_id = client.post("/api/teams", json={
+        "name": "Support", "service_hours": {"mon": [9, 18], "tue": [9, 18]}}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Anna", "daily_hours": 8, "max_days_per_week": 7, "team_ids": [team_id]}).json()["id"]
+    plan = client.post("/api/plans", json={"name": "W32", "team_ids": [team_id],
+                                           "start_date": "2026-08-03",
+                                           "end_date": "2026-08-04"}).json()["id"]
+    _write_db(lambda db: setattr(db.get(Plan, plan), "rules",
+                                 {**db.get(Plan, plan).rules, "min_rest_hours_between_shifts": None}))
+    shifts = [{"operator_id": op_id, "team_id": team_id, "date": d, "start_hour": 9,
+               "end_hour": 18, "break_hour": 13} for d in ("2026-08-03", "2026-08-04")]
+
+    for res in (client.post(f"/api/plans/{plan}/run"),
+                client.post(f"/api/plans/{plan}/validate"),
+                client.put(f"/api/plans/{plan}/assignments", json=shifts)):
+        assert res.status_code == 422, res.text
+        assert "W32" in res.json()["detail"] and "min_rest_hours_between_shifts" in res.json()["detail"]
+
+
+def test_run_with_legacy_rule_key_still_works(client):
+    # weight_stability è stata tolta dalle regole: i piani vecchi la hanno ancora
+    from app.models import Plan
+
+    team_id, _ = seed(client)
+    plan = make_plan(client, team_id)["id"]
+    _write_db(lambda db: setattr(db.get(Plan, plan), "rules",
+                                 {**db.get(Plan, plan).rules, "weight_stability": 2}))
+    assert client.post(f"/api/plans/{plan}/run").status_code == 200
+
+
+def test_run_with_invalid_stored_service_hours_returns_422_not_500(client):
+    # la vecchia UI accettava "9-30" e "9": turni oltre le 24 (poi 500 sul GET) o 500 a /run
+    from app.models import Team
+
+    team_id, _ = seed(client)
+    plan = make_plan(client, team_id)["id"]
+    for hours in ({"mon": [9, 30]}, {"mon": [9]}):
+        _write_db(lambda db: setattr(db.get(Team, team_id), "service_hours", hours))
+        res = client.post(f"/api/plans/{plan}/run")
+        assert res.status_code == 422, (hours, res.text)
+        assert "Support" in res.json()["detail"]
+        assert client.get(f"/api/plans/{plan}").json()["assignments"] == []
+
+
+def test_run_with_invalid_stored_absence_returns_422_not_500(client):
+    from app.models import Absence
+
+    team_id, op_id = seed(client)
+    plan = make_plan(client, team_id)["id"]
+    _write_db(lambda db: db.add(Absence(operator_id=op_id, type="permit", start_hour=9,
+                                        start_date=Date(2026, 8, 3), end_date=Date(2026, 8, 3))))
+    res = client.post(f"/api/plans/{plan}/run")
+    assert res.status_code == 422, res.text
+    assert "Anna" in res.json()["detail"]
+
+
+def test_get_plan_survives_stored_shift_past_midnight(client):
+    # turni generati da un team "9-30" prima dei controlli: il piano deve restare
+    # leggibile per poterli correggere
+    from app.models import Assignment
+
+    team_id, op_id = seed(client)
+    plan = make_plan(client, team_id)["id"]
+    _write_db(lambda db: db.add(Assignment(plan_id=plan, operator_id=op_id, team_id=team_id,
+                                           date=Date(2026, 8, 3), start_hour=21, end_hour=30,
+                                           break_hour=25)))
+    res = client.get(f"/api/plans/{plan}")
+    assert res.status_code == 200
+    assert res.json()["assignments"][0]["end_hour"] == 30

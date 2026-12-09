@@ -140,10 +140,16 @@ class PlanExtendIn(BaseModel):
     weeks: int = Field(default=1, ge=1, le=8)
 
 
-class AssignmentIn(BaseModel):
+class AssignmentBase(BaseModel):
     operator_id: int
     team_id: int
     date: date
+    start_hour: int
+    end_hour: int
+    break_hour: int | None = None
+
+
+class AssignmentIn(AssignmentBase):
     start_hour: int = Field(ge=0, le=23)
     end_hour: int = Field(ge=1, le=24)
     break_hour: int | None = Field(default=None, ge=0, le=23)
@@ -157,7 +163,9 @@ class AssignmentIn(BaseModel):
         return self
 
 
-class AssignmentOut(AssignmentIn):
+# AssignmentOut non eredita i controlli di AssignmentIn: un turno salvato prima dei
+# controlli (es. oltre le 24 da un team "9-30") deve restare leggibile e correggibile.
+class AssignmentOut(AssignmentBase):
     model_config = ConfigDict(from_attributes=True)
     id: int
     plan_id: int

@@ -1,12 +1,14 @@
 from datetime import date as Date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Absence, Assignment, CoverageRequirement, Operator, Plan, Team
-from app.rules import DEFAULT_RULES
-from app.schemas import AssignmentIn, AssignmentOut, CoverageIn, PlanExtendIn, PlanIn, PlanOut
+from app.rules import PlanRules
+from app.schemas import (AbsenceIn, AssignmentIn, AssignmentOut, CoverageIn, PlanExtendIn, PlanIn,
+                         PlanOut, TeamIn)
 from app.solver.catalog import generate_catalog
 from app.solver.diagnostics import diagnose_gaps, soft_alerts, soft_report_from_assignments
 from app.solver.engine import AbsenceData, AssignmentData, CoverageData, Gap, OperatorData, solve_plan
@@ -22,22 +24,56 @@ def get_plan_or_404(db: Session, plan_id: int) -> Plan:
     return plan
 
 
+def _check(model: type[BaseModel], data, what: str, fix: str) -> None:
+    """Dati salvati prima dei controlli d'ingresso: rifatti qui, perché il solver e la
+    validazione su un dato non valido fanno 500 o turni oltre le 24."""
+    try:
+        model.model_validate(data, from_attributes=True)
+    except ValidationError as e:
+        err = e.errors()[0]
+        field = ".".join(str(x) for x in err["loc"])
+        if "error" in err.get("ctx", {}):  # messaggio dei nostri validatori, già in italiano
+            reason = str(err["ctx"]["error"])
+        else:
+            reason = f"{field}: {err['msg']}" if field else err["msg"]
+        raise HTTPException(422, f"{what} ({reason}): {fix}")
+
+
+def plan_rules(plan: Plan) -> dict:
+    """Regole del piano come le legge il solver: i default per le chiavi mancanti,
+    ignorate quelle non più usate (es. weight_stability dei piani vecchi)."""
+    stored = plan.rules if isinstance(plan.rules, dict) else {}
+    known = {k: v for k, v in stored.items() if k in PlanRules.model_fields}
+    _check(PlanRules, known, f"Regole del piano «{plan.name}» non valide",
+           "il piano non si può modificare, eliminalo e ricrealo")
+    return PlanRules.model_validate(known).model_dump()
+
+
 def load_solver_inputs(db: Session, plan: Plan):
+    rules = plan_rules(plan)
     teams = db.query(Team).filter(Team.id.in_(plan.team_ids)).all()
+    for t in teams:
+        _check(TeamIn, {"name": t.name, "service_hours": t.service_hours or {}},
+               f"Orario di servizio del team «{t.name}» non valido", "correggilo nella pagina Team")
     operators = [
         OperatorData(o.id, o.name, o.daily_hours, o.max_days_per_week,
                      o.overtime_allowed, tuple(o.skills), tuple(o.team_ids))
         for o in db.query(Operator).all()
         if set(o.team_ids) & set(plan.team_ids)
     ]
+    names = {o.id: o.name for o in operators}
+    rows = db.query(Absence).filter(Absence.operator_id.in_(list(names))).all()
+    for a in rows:
+        _check(AbsenceIn, a, f"Assenza di «{names[a.operator_id]}» dal {a.start_date.isoformat()} non valida",
+               "eliminala e reinseriscila nella pagina Assenze")
     absences = [AbsenceData(a.operator_id, a.start_date, a.end_date, a.start_hour, a.end_hour)
-                for a in db.query(Absence).all()]
+                for a in rows]
     coverage = [CoverageData(c.team_id, c.date, c.hour, c.required, c.required_skill, c.skill)
                 for c in db.query(CoverageRequirement).filter(
                     CoverageRequirement.team_id.in_(plan.team_ids),
                     CoverageRequirement.date >= plan.start_date,
                     CoverageRequirement.date <= plan.end_date).all()]
-    return teams, operators, absences, coverage
+    return teams, operators, absences, coverage, rules
 
 
 def db_assignments_as_data(db: Session, plan_id: int) -> list[AssignmentData]:
@@ -56,8 +92,7 @@ def store_alerts(plan: Plan, gaps, assignments, operators, absences, rules, soft
 def run_validation(db: Session, plan: Plan, refresh_alerts: bool = False) -> dict:
     """Valida i turni salvati del piano. Con `refresh_alerts` ricalcola anche gli
     alert del piano sui turni attuali (dopo una modifica manuale)."""
-    teams, operators, absences, coverage = load_solver_inputs(db, plan)
-    rules = {**DEFAULT_RULES, **plan.rules}
+    teams, operators, absences, coverage, rules = load_solver_inputs(db, plan)
     durations = sorted({o.daily_hours for o in operators}) or rules["shift_durations"]
     catalog = generate_catalog(teams, plan.start_date, plan.end_date, durations)
     assignments = db_assignments_as_data(db, plan.id)
@@ -75,8 +110,14 @@ def refresh_solved_plans_alerts(db: Session, plans) -> None:
     cascata (operatore, team): i turni o la copertura tolti cambiano i buchi."""
     db.flush()  # sessione senza autoflush: la validazione deve vedere le cancellazioni
     for plan in plans:
-        if plan.status == "solved":
+        if plan.status != "solved":
+            continue
+        try:
             run_validation(db, plan, refresh_alerts=True)
+        except HTTPException:
+            # dati salvati non validi (vedi load_solver_inputs): la cancellazione non deve
+            # fallire per colpa di un altro piano, che lo segnala al prossimo /run
+            pass
 
 
 @router.post("", response_model=PlanOut)
@@ -114,8 +155,7 @@ def delete_plan(plan_id: int, db: Session = Depends(get_db)):
 def solve_and_store(db: Session, plan: Plan, pinned=()) -> dict:
     """Risolve `plan` e salva il risultato. `pinned` sono assegnazioni da tenere
     fisse (es. i turni già confermati di un piano che si sta estendendo)."""
-    rules = {**DEFAULT_RULES, **plan.rules}
-    teams, operators, absences, coverage = load_solver_inputs(db, plan)
+    teams, operators, absences, coverage, rules = load_solver_inputs(db, plan)
     durations = sorted({o.daily_hours for o in operators}) or rules["shift_durations"]
     catalog = generate_catalog(teams, plan.start_date, plan.end_date, durations)
     result = solve_plan(operators, absences, coverage, catalog, rules, pinned=pinned,
