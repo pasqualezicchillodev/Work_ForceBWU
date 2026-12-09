@@ -20,18 +20,32 @@ class AssistantSettings(BaseModel):
     model: str = ""
 
 
+def _public(value: dict) -> dict:
+    """Le impostazioni come le vede il client: mai la chiave, solo se c'è e gli ultimi 4 caratteri."""
+    key = value.get("api_key", "")
+    out = {k: v for k, v in value.items() if k != "api_key"}
+    out["has_key"] = bool(key)
+    # Una chiave corta si rivelerebbe quasi tutta: in quel caso niente caratteri in chiaro.
+    out["api_key_hint"] = ("••••" + key[-4:] if len(key) >= 8 else "••••") if key else ""
+    return out
+
+
 @router.get("/assistant")
 def get_assistant_settings(db: Session = Depends(get_db)):
     s = db.get(Setting, "assistant")
-    return s.value if s else DEFAULTS
+    return _public(s.value if s else DEFAULTS)
 
 
 @router.put("/assistant")
 def put_assistant_settings(data: AssistantSettings, db: Session = Depends(get_db)):
     s = db.get(Setting, "assistant")
+    value = data.model_dump()
+    if not value["api_key"] and s:
+        # Il client non riceve la chiave salvata: un campo vuoto vuol dire "lasciala com'è".
+        value["api_key"] = s.value.get("api_key", "")
     if s:
-        s.value = data.model_dump()
+        s.value = value
     else:
-        db.add(Setting(key="assistant", value=data.model_dump()))
+        db.add(Setting(key="assistant", value=value))
     db.commit()
-    return data.model_dump()
+    return _public(value)

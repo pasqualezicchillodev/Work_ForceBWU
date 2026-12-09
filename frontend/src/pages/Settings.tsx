@@ -2,7 +2,17 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { Alert, Button, Card, Input, PageScroll } from "../components/ui";
 
+// Come le restituisce il server: la chiave non torna mai, solo se c'è e gli ultimi caratteri.
 interface AssistantSettings {
+  provider: string;
+  base_url: string;
+  model: string;
+  has_key: boolean;
+  api_key_hint: string;
+}
+
+// Quello che si invia: api_key vuota vuol dire "tieni quella già salvata".
+interface AssistantForm {
   provider: string;
   api_key: string;
   base_url: string;
@@ -18,27 +28,33 @@ const DEFAULT_BASE_URLS: Record<Provider, string> = {
 };
 
 export default function Settings() {
-  const [form, setForm] = useState<AssistantSettings>({
+  const [form, setForm] = useState<AssistantForm>({
     provider: "anthropic",
     api_key: "",
     base_url: DEFAULT_BASE_URLS.anthropic,
     model: "",
   });
+  const [keyHint, setKeyHint] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [saveLabel, setSaveLabel] = useState("Salva");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api<AssistantSettings>("/settings/assistant").then(setForm);
+    api<AssistantSettings>("/settings/assistant").then((s) => {
+      setForm({ provider: s.provider, api_key: "", base_url: s.base_url, model: s.model });
+      setKeyHint(s.api_key_hint);
+    });
   }, []);
 
   const save = async () => {
     setError(null);
     try {
-      await api("/settings/assistant", {
+      const saved = await api<AssistantSettings>("/settings/assistant", {
         method: "PUT",
         body: JSON.stringify(form),
       });
+      setKeyHint(saved.api_key_hint);
+      setForm((f) => ({ ...f, api_key: "" }));
       setSaveLabel("Salvato ✓");
       setTimeout(() => setSaveLabel("Salva"), 2000);
     } catch (e) {
@@ -117,6 +133,7 @@ export default function Settings() {
               <Input
                 type={showKey ? "text" : "password"}
                 className="flex-1"
+                placeholder={keyHint ? `${keyHint} (salvata)` : "Incolla la API key"}
                 value={form.api_key}
                 onChange={(e) => setForm({ ...form, api_key: e.target.value })}
               />
@@ -129,7 +146,8 @@ export default function Settings() {
               </Button>
             </div>
             <p className="mt-1 text-[11px] text-neutral-500">
-              Salvata cifrata sul server
+              Salvata in chiaro nel database locale dell&apos;app e mai rimandata al
+              browser. Lascia vuoto per tenere quella già salvata.
             </p>
           </label>
           <label className="block text-sm text-neutral-700">
