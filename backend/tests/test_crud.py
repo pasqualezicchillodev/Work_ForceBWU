@@ -141,3 +141,21 @@ def test_duplicate_team_name_returns_409(client):
     # rinominare un team con il proprio nome resta ammesso, e la sessione è ancora usabile
     assert client.put(f"/api/teams/{first}", json={"name": "Support"}).status_code == 200
     assert sorted(t["name"] for t in client.get("/api/teams").json()) == ["Sales", "Support"]
+
+
+def test_team_rejects_invalid_service_hours(client):
+    # orari che il solver non sa usare: un solo numero faceva 500 a /run, 9-30 creava
+    # turni oltre le 24 (poi 500 su GET del piano), 18-9 chiudeva il giorno in silenzio
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    bad = [{"mon": [9]}, {"mon": [9, 30]}, {"mon": [18, 9]}, {"mon": [9, 18, 20]},
+           {"mon": [-1, 8]}, {"monday": [9, 18]}]
+    for hours in bad:
+        res = client.post("/api/teams", json={"name": f"X{hours}", "service_hours": hours})
+        assert res.status_code == 422, hours
+        res = client.put(f"/api/teams/{team_id}", json={"name": "Support", "service_hours": hours})
+        assert res.status_code == 422, hours
+
+    ok = {"mon": [0, 24], "tue": None, "sun": [9, 18]}
+    res = client.put(f"/api/teams/{team_id}", json={"name": "Support", "service_hours": ok})
+    assert res.status_code == 200
+    assert res.json()["service_hours"] == ok

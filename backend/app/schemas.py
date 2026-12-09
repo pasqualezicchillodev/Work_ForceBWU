@@ -1,15 +1,34 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
+
+from app.solver.catalog import WEEKDAYS
 
 
-class TeamIn(BaseModel):
+class TeamBase(BaseModel):
     name: str
     service_hours: dict[str, list[int] | None] = {}
 
 
-class TeamOut(TeamIn):
+class TeamIn(TeamBase):
+    @field_validator("service_hours")
+    @classmethod
+    def _check_service_hours(cls, hours):
+        # il catalogo dei turni legge [apertura, chiusura] per giorno: altro fa 500 o
+        # turni oltre le 24. null = giorno chiuso.
+        for day, window in hours.items():
+            if day not in WEEKDAYS:
+                raise ValueError(f"Giorno non valido: {day} (usa {', '.join(WEEKDAYS)})")
+            if window is not None and not (len(window) == 2 and 0 <= window[0] < window[1] <= 24):
+                raise ValueError(f"Orario di {day} non valido: servono apertura e chiusura, "
+                                 "con 0 <= apertura < chiusura <= 24")
+        return hours
+
+
+# TeamOut non eredita i controlli di TeamIn: un team salvato prima dei controlli
+# deve restare leggibile e correggibile.
+class TeamOut(TeamBase):
     model_config = ConfigDict(from_attributes=True)
     id: int
 

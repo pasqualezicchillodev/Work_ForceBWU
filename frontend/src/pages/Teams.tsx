@@ -2,27 +2,9 @@ import { useEffect, useState } from "react";
 import { api, Operator, Team } from "../api/client";
 import { Alert, Button, Card, Icon, Input, PageScroll } from "../components/ui";
 import { initials } from "../lib/format";
-
-const DAYS: [string, string][] = [
-  ["mon", "Lun"],
-  ["tue", "Mar"],
-  ["wed", "Mer"],
-  ["thu", "Gio"],
-  ["fri", "Ven"],
-  ["sat", "Sab"],
-  ["sun", "Dom"],
-];
+import { DAYS, parseHours } from "../lib/serviceHours";
 
 const emptyHours = () => Object.fromEntries(DAYS.map(([k]) => [k, ""]));
-
-function parseHours(text: Record<string, string>) {
-  const out: Record<string, [number, number] | null> = {};
-  for (const [k, v] of Object.entries(text)) {
-    const m = v.trim().match(/^(\d{1,2})\s*-\s*(\d{1,2})$/);
-    out[k] = m ? [Number(m[1]), Number(m[2])] : null;
-  }
-  return out;
-}
 
 export default function Teams() {
   const [teams, setTeams] = useState<Team[]>([]);
@@ -41,8 +23,13 @@ export default function Teams() {
 
   const save = async () => {
     setError(null);
+    const parsed = parseHours(hours);
+    if (parsed.error !== undefined) {
+      setError(parsed.error);
+      return;
+    }
     try {
-      const body = JSON.stringify({ name, service_hours: parseHours(hours) });
+      const body = JSON.stringify({ name, service_hours: parsed.hours });
       if (editingId) await api(`/teams/${editingId}`, { method: "PUT", body });
       else await api("/teams", { method: "POST", body });
       setName("");
