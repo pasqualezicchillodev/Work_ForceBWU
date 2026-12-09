@@ -158,6 +158,11 @@ class ToolError(Exception):
 def execute_write(name: str, args: dict, db) -> dict:
     if error := _missing(name, args):
         raise ToolError(error)
+    for key in _ID_FIELDS.keys() & args.keys():
+        values = args[key] if isinstance(args[key], list) else [args[key]]
+        # come _id_name: solo int veri, non bool, float o stringhe che pydantic/db.get coerciscono
+        if any(type(v) is not int for v in values):
+            raise ToolError(f"Payload azione non valido: {key} deve contenere id interi")
     if name == "create_operator":
         # la stessa route REST: anche i team devono esistere (l'azione può essere
         # confermata dopo che il team è stato cancellato)

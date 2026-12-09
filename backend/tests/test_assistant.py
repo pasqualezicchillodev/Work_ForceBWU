@@ -413,3 +413,35 @@ def test_confirm_create_operator_with_deleted_team_fails(client, monkeypatch):
     assert client.get("/api/operators").json() == []
     again = client.post(f"/api/assistant/actions/{action_id}/confirm")
     assert again.status_code == 409 and "failed" in again.json()["detail"]
+
+
+def test_confirm_rejects_ids_that_are_not_real_ints(client, monkeypatch):
+    # la card mostra "inesistente" per un id 1.0 o true: la conferma non deve
+    # eseguirlo comunque (pydantic e db.get li coerciscono a 1)
+    configure(client)
+    team_id = client.post("/api/teams", json={
+        "name": "Support", "service_hours": {"mon": [9, 18]}}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Anna", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+    plan = client.post("/api/plans", json={"name": "W32", "team_ids": [team_id],
+                "start_date": "2026-08-03", "end_date": "2026-08-03"}).json()
+    assert op_id == 1 and plan["id"] == 1
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [
+            {"id": "t1", "name": "run_plan", "input": {"plan_id": 1.0}},
+            {"id": "t2", "name": "create_absence", "input": {
+                "operator_id": True, "type": "vacation",
+                "start_date": "2027-02-01", "end_date": "2027-02-10"}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "fai cose"}]}).json()
+    assert [a["labels"] for a in res["pending_actions"]] == [
+        {"plan_id": "inesistente"}, {"operator_id": "inesistente"}]
+    for action in res["pending_actions"]:
+        confirmed = client.post(f"/api/assistant/actions/{action['id']}/confirm")
+        assert confirmed.status_code == 400
+        again = client.post(f"/api/assistant/actions/{action['id']}/confirm")
+        assert again.status_code == 409 and "failed" in again.json()["detail"]
+    assert client.get("/api/plans/1").json()["plan"]["status"] == "draft"
+    assert client.get("/api/absences").json() == []
