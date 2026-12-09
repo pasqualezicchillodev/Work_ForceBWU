@@ -34,7 +34,7 @@ export default function App() {
           <span className="flex h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-white text-[13px] dark:bg-brand-600 font-bold text-brand-900">
             W
           </span>
-          <h1 className="text-[15px] font-semibold text-white">Workforce</h1>
+          <h1 className="text-[15px] font-semibold text-white">Work_ForceBWU</h1>
         </div>
         <div className="flex items-center gap-0.5">
           {links.map(({ to, label, icon }) => (
