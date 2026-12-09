@@ -1,5 +1,6 @@
-# Runtime dependencies. Lower bounds are the versions the test suite runs on;
-# upper bounds stop a future major release from breaking a fresh install.
+# Runtime dependencies. The test suite passes on the lower bounds and on the
+# newest versions (what CI installs); upper bounds stop a future major release
+# from breaking a fresh install.
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30,<1
 sqlalchemy>=2.0,<3

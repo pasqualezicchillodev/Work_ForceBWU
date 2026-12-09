@@ -59,7 +59,7 @@ Node and `npm` are used only in `frontend/`.
 
 ## Getting started
 
-You need Python 3.12 or newer and Node.js 20 or newer. Download the source code of the
+You need Python 3.12 or newer and Node.js 22.12 or newer. Download the source code of the
 [latest release](https://github.com/pasqualezicchillodev/Work_ForceBWU/releases/latest), or
 clone the repository:
 
@@ -93,10 +93,11 @@ alembic upgrade head
 In Git Bash on Windows, activate the virtual environment with
 `source .venv/Scripts/activate`.
 
-Every time, activate the virtual environment as above, then:
+Every time (on Windows, activate with `.\.venv\Scripts\Activate.ps1` instead):
 
 ```bash
 cd backend
+source .venv/bin/activate
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -159,8 +160,8 @@ pip install -r requirements-dev.txt
 Then:
 
 ```bash
-cd backend && python -m pytest -q
-cd frontend && npm test && npx tsc -b
+(cd backend && python -m pytest -q)
+(cd frontend && npm test && npx tsc -b)
 ```
 
 The CI runs both suites on every pull request.
@@ -189,6 +190,10 @@ PRODUCT.md           product and design principles
 
 ## Notes
 
+- The user interface, the assistant's answers and the API error messages are in Italian.
+  The CSV column names are Italian too.
+- Coverage can require one skill today: `english`, in lowercase. An operator whose skill is
+  written differently (for example `English`) does not count as skilled.
 - Data lives in `backend/workforce.db`, a SQLite file that is not committed.
 - The assistant's API key is stored in plain text in that database. It is never sent back to
   the browser.
