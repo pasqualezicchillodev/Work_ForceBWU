@@ -1,7 +1,5 @@
-from datetime import date as Date
-
 from app.models import Absence, Operator, Plan, Team
-from app.schemas import (AbsenceOut, CoverageIn, OperatorIn, OperatorOut, TeamOut)
+from app.schemas import (AbsenceIn, AbsenceOut, CoverageIn, OperatorIn, OperatorOut, TeamOut)
 
 
 def _obj(props: dict, required: list[str] | None = None) -> dict:
@@ -83,20 +81,32 @@ TOOLS = [
     {"name": "extend_plan",
      "description": ("Aggiunge una o più settimane a un piano esistente: estende il "
                       "periodo, ricopia la copertura dell'ultima settimana sulle nuove "
-                      "date e rigenera i turni tenendo fissi quelli già presenti."),
+                      "date e rigenera i turni tenendo fissi quelli già presenti. I turni "
+                      "non più compatibili (ore da contratto, team o assenze cambiati) "
+                      "vengono cancellati ed elencati nel risultato, in `dropped`."),
      "parameters": _obj({"plan_id": {"type": "integer"},
                          "weeks": {"type": "integer", "description": "default 1"}},
                         ["plan_id"]), "write": True},
 ]
 
 _WRITE = {t["name"] for t in TOOLS if t["write"]}
+_REQUIRED = {t["name"]: t["parameters"]["required"] for t in TOOLS}
 
 
 def is_write(name: str) -> bool:
     return name in _WRITE
 
 
+def _missing(name: str, args: dict) -> str | None:
+    """Campi obbligatori del tool assenti dal payload: senza questo controllo un
+    args["..."] mancante diventa un KeyError, cioè un 500 generico."""
+    missing = [k for k in _REQUIRED.get(name, []) if k not in args]
+    return f"Payload azione non valido: manca {', '.join(missing)}" if missing else None
+
+
 def execute_read(name: str, args: dict, db):
+    if error := _missing(name, args):
+        return {"error": error}
     if name == "list_teams":
         return [TeamOut.model_validate(t).model_dump() for t in db.query(Team).all()]
     if name == "list_operators":
@@ -113,30 +123,63 @@ def execute_read(name: str, args: dict, db):
     return {"error": f"tool sconosciuto: {name}"}
 
 
+_ID_FIELDS = {"operator_id": Operator, "operator_ids": Operator,
+              "team_id": Team, "team_ids": Team, "plan_id": Plan}
+
+
+def _id_name(model, value, db) -> str:
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value)
+    # oltre 2**63 SQLite alza OverflowError: l'id non può comunque esistere
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 < value < 2**63:
+        return "inesistente"
+    row = db.get(model, value)
+    return row.name if row else "inesistente"
+
+
+def payload_labels(args: dict, db) -> dict:
+    """Nomi degli operatori, team e piani a cui puntano gli id del payload, per la
+    card di conferma: con il solo id un riferimento sbagliato non si riconosce."""
+    labels = {}
+    for key, model in _ID_FIELDS.items():
+        if key not in args:
+            continue
+        value = args[key]
+        labels[key] = ([_id_name(model, v, db) for v in value] if isinstance(value, list)
+                       else _id_name(model, value, db))
+    return labels
+
+
 class ToolError(Exception):
     """Fallimento di un tool write che deve essere visibile all'utente, non incassato
     come se l'azione fosse riuscita."""
 
 
 def execute_write(name: str, args: dict, db) -> dict:
+    if error := _missing(name, args):
+        raise ToolError(error)
+    for key in _ID_FIELDS.keys() & args.keys():
+        values = args[key] if isinstance(args[key], list) else [args[key]]
+        # come _id_name: solo int veri, non bool, float o stringhe che pydantic/db.get coerciscono
+        if any(type(v) is not int for v in values):
+            raise ToolError(f"Payload azione non valido: {key} deve contenere id interi")
     if name == "create_operator":
-        op = Operator(**OperatorIn(**args).model_dump())
-        db.add(op)
-        db.commit()
-        db.refresh(op)
+        # la stessa route REST: anche i team devono esistere (l'azione può essere
+        # confermata dopo che il team è stato cancellato)
+        from app.routers.operators import create_operator
+        op = create_operator(OperatorIn(**args), db)
         return {"created": OperatorOut.model_validate(op).model_dump()}
     if name == "create_absence":
-        a = Absence(operator_id=args["operator_id"], type=args["type"],
-                    start_date=Date.fromisoformat(args["start_date"]),
-                    end_date=Date.fromisoformat(args["end_date"]))
-        db.add(a)
-        db.commit()
+        # la stessa route REST: AbsenceIn (date in ordine) e check_operator
+        from app.routers.absences import create_absence
+        create_absence(AbsenceIn(**args), db)
         return {"created": "absence"}
     if name == "set_coverage":
-        if not db.get(Team, args["team_id"]):
+        data = CoverageIn(**args)
+        if not db.get(Team, data.team_id):
             raise ToolError("team inesistente")
         from app.routers.coverage import upsert
-        upsert(db, CoverageIn(**args))
+        upsert(db, data)
         db.commit()
         return {"updated": "coverage"}
     if name == "run_plan":

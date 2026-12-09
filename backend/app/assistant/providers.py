@@ -33,6 +33,22 @@ def _base(settings: dict) -> str:
     return (settings.get("base_url") or DEFAULT_BASE_URLS.get(provider, DEFAULT_BASE_URLS["openai"])).rstrip("/")
 
 
+class ProviderResponseError(Exception):
+    """Risposta del provider arrivata ma inutilizzabile (es. argomenti di un tool non JSON)."""
+
+
+def _tool_input(function: dict) -> dict:
+    try:
+        args = json.loads(function.get("arguments"))
+    except (TypeError, ValueError):  # JSONDecodeError è un ValueError
+        args = None
+    if not isinstance(args, dict):
+        raise ProviderResponseError(
+            f"Il provider AI ha inviato argomenti non validi per lo strumento "
+            f"{function.get('name')}: riprova")
+    return args
+
+
 async def chat(settings: dict, messages: list[dict], tools: list[dict]) -> dict:
     if settings.get("provider", "anthropic") == "anthropic":
         return await _anthropic(settings, messages, tools)
@@ -102,7 +118,7 @@ async def _openai(settings, messages, tools):
                        {"Authorization": f"Bearer {settings['api_key']}"}, body)
     msg = data["choices"][0]["message"]
     tool_calls = [{"id": tc["id"], "name": tc["function"]["name"],
-                   "input": json.loads(tc["function"]["arguments"]),
+                   "input": _tool_input(tc["function"]),
                    "extra_content": tc.get("extra_content")}
                   for tc in msg.get("tool_calls") or []]
     return {"text": msg.get("content"), "tool_calls": tool_calls}

@@ -11,6 +11,8 @@ import {
   PageScroll,
   Select,
 } from "../components/ui";
+import ConfirmDelete from "../components/ConfirmDelete";
+import { operatorDeleteWarning } from "../lib/deleteWarning";
 import { initials } from "../lib/format";
 
 const empty = {
@@ -42,6 +44,9 @@ export default function Operators() {
   const [form, setForm] = useState(empty);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ op: Operator; x: number; y: number } | null>(
+    null,
+  );
   const [formOpen, setFormOpen] = useState(true);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [batchTeam, setBatchTeam] = useState<number | "">("");
@@ -330,18 +335,9 @@ export default function Operators() {
                     variant="ghost"
                     size="sm"
                     className="text-danger-600 hover:bg-danger-50"
-                    onClick={() => {
-                      setError(null);
-                      api(`/operators/${o.id}`, { method: "DELETE" })
-                        .then(() => {
-                          setSelected((cur) => {
-                            const next = new Set(cur);
-                            next.delete(o.id);
-                            return next;
-                          });
-                          load();
-                        })
-                        .catch((e) => setError(e.message));
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setConfirmDelete({ op: o, x: r.right - 268, y: r.bottom + 6 });
                     }}
                   >
                     Elimina
@@ -350,6 +346,35 @@ export default function Operators() {
               </div>
             );
           })}
+          {confirmDelete && (
+            <ConfirmDelete
+              x={confirmDelete.x}
+              y={confirmDelete.y}
+              question={
+                <>
+                  Eliminare l&apos;operatore{" "}
+                  <span className="font-semibold">{confirmDelete.op.name}</span>?
+                </>
+              }
+              detail={operatorDeleteWarning()}
+              onCancel={() => setConfirmDelete(null)}
+              onConfirm={() => {
+                const id = confirmDelete.op.id;
+                setConfirmDelete(null);
+                setError(null);
+                api(`/operators/${id}`, { method: "DELETE" })
+                  .then(() => {
+                    setSelected((cur) => {
+                      const next = new Set(cur);
+                      next.delete(id);
+                      return next;
+                    });
+                    load();
+                  })
+                  .catch((e) => setError(e.message));
+              }}
+            />
+          )}
           {operators.length === 0 && (
             <div className="px-4 py-8 text-center text-sm text-neutral-500">
               Nessun operatore.

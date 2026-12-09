@@ -148,6 +148,47 @@ def test_contract_days_unit():
     assert contract_days(5, 3, 1, 2) == 1      # parziale con assenze
 
 
+def test_contract_days_by_week_is_what_solver_and_validation_use():
+    # una sola funzione dà i giorni dovuti per (operatore, settimana); il solver li
+    # lavora esattamente e la validazione segnala lo stesso numero se ne manca uno.
+    # Periodo gio 6 - dom 16 agosto: settimana 32 parziale (4 giorni), 33 piena
+    # con il mercoledì 12 chiuso (non accorcia la settimana).
+    from collections import Counter
+
+    from app.solver.engine import contract_days_by_week
+    from app.solver.validate import validate_assignments
+
+    first, last = MON + timedelta(days=3), MON + timedelta(days=13)
+    closed = MON + timedelta(days=9)
+    catalog = [slot(first + timedelta(days=i)) for i in range(11)
+               if first + timedelta(days=i) != closed]
+    ops = [op(1), op(2, name="Luca", max_days=6), op(3, name="Sara", daily_hours=4)]
+    absences = [AbsenceData(1, MON + timedelta(days=7), MON + timedelta(days=7)),  # lun intero
+                AbsenceData(1, MON + timedelta(days=8), MON + timedelta(days=8), 10, 12),  # mar 10-12
+                AbsenceData(2, closed, closed)]  # assenza nel giorno chiuso: non toglie nulla
+    w32, w33 = (2026, 32), (2026, 33)
+
+    due = contract_days_by_week(ops, absences, catalog, DEFAULT_RULES, period=(first, last))
+    assert due == {(1, w32): 2, (1, w33): 4,   # 5*4//7; 5 - 1 assenza, 4 giorni liberi
+                   (2, w32): 3, (2, w33): 5,   # 6*4//7; min(6, 7 - 2 riposi)
+                   (3, w32): 0, (3, w33): 0}   # nessuno slot da 4h
+
+    r = solve_plan(ops, absences, [], catalog, DEFAULT_RULES, period=(first, last))
+    worked = Counter((a.operator_id, a.date.isocalendar()[:2]) for a in r.assignments)
+    assert {k: worked[k] for k in due} == due
+
+    def contract_violations(assignments):
+        out = validate_assignments(assignments, ops, absences, [], DEFAULT_RULES,
+                                   catalog=catalog, period=(first, last))
+        return [v["detail"] for v in out["violations"] if v["code"] == "contract_days"]
+
+    assert contract_violations(r.assignments) == []
+    dropped = next(a for a in r.assignments
+                   if a.operator_id == 1 and a.date.isocalendar()[:2] == w33)
+    assert contract_violations([a for a in r.assignments if a is not dropped]) == [
+        "3 giorni < 4 da contratto"]
+
+
 def test_contract_exact_five_days_open_seven():
     days = _week()
     r = solve_plan([op()], [], [cov(MON)], [slot(d) for d in days], DEFAULT_RULES)

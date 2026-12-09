@@ -12,6 +12,7 @@ import {
   PageScroll,
   Popover,
 } from "../components/ui";
+import ConfirmDelete from "../components/ConfirmDelete";
 import { formatDayMonth } from "../lib/format";
 
 const empty = { name: "", team_ids: [] as number[], start_date: "", end_date: "" };
@@ -245,45 +246,25 @@ export default function Plans() {
           );
         })}
         {confirmDelete && (
-          <Popover
+          <ConfirmDelete
             x={confirmDelete.x}
             y={confirmDelete.y}
-            onDismiss={() => setConfirmDelete(null)}
-            aria-label="Conferma eliminazione"
-          >
-            <div className="space-y-3">
-              <div className="text-sm text-neutral-800">
+            question={
+              <>
                 Eliminare il piano <span className="font-semibold">{confirmDelete.plan.name}</span>?
-                <div className="mt-1 text-xs text-neutral-500">
-                  Si perdono anche i turni generati. L&apos;operazione non si può annullare.
-                </div>
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  autoFocus
-                  onClick={() => setConfirmDelete(null)}
-                >
-                  Annulla
-                </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => {
-                    const id = confirmDelete.plan.id;
-                    setConfirmDelete(null);
-                    setError(null);
-                    api(`/plans/${id}`, { method: "DELETE" })
-                      .then(load)
-                      .catch((e) => setError(e.message));
-                  }}
-                >
-                  Elimina
-                </Button>
-              </div>
-            </div>
-          </Popover>
+              </>
+            }
+            detail="Si perdono anche i turni generati. L'operazione non si può annullare."
+            onCancel={() => setConfirmDelete(null)}
+            onConfirm={() => {
+              const id = confirmDelete.plan.id;
+              setConfirmDelete(null);
+              setError(null);
+              api(`/plans/${id}`, { method: "DELETE" })
+                .then(load)
+                .catch((e) => setError(e.message));
+            }}
+          />
         )}
         {plans.length === 0 && (
           <div className="px-4 py-8 text-center text-sm text-neutral-500">
@@ -325,6 +306,7 @@ export default function Plans() {
               <Input
                 type="date"
                 className="mt-1"
+                min={form.start_date || undefined}
                 value={form.end_date}
                 onChange={(e) => setForm({ ...form, end_date: e.target.value })}
               />

@@ -97,3 +97,24 @@ def test_extend_solver_sees_copied_coverage(client):
 
     assert res.status_code == 200
     assert any(a.get("date") == "2026-08-10" for a in res.json()["alerts"]), res.json()["alerts"]
+
+
+def test_extend_lists_shifts_it_could_not_keep(client):
+    # dopo il run le ore giornaliere di Anna passano da 8 a 6: il suo turno da 8h
+    # non entra più nel catalogo e la rigenerazione lo cancella. L'estensione
+    # deve dire quali turni non ha potuto tenere, non solo "fatto".
+    team_id, op_id = seed(client)
+    plan = make_plan(client, team_id)
+    client.post(f"/api/plans/{plan['id']}/run")
+    old = client.get(f"/api/plans/{plan['id']}").json()["assignments"][0]
+    client.put(f"/api/operators/{op_id}", json={
+        "name": "Anna", "daily_hours": 6, "skills": ["english"],
+        "max_days_per_week": 7, "team_ids": [team_id]})
+
+    res = client.post(f"/api/plans/{plan['id']}/extend", json={"weeks": 1})
+
+    assert res.status_code == 200
+    assert res.json()["dropped"] == [{
+        "operator_id": op_id, "name": "Anna", "team_id": team_id, "date": "2026-08-03",
+        "start_hour": old["start_hour"], "end_hour": old["end_hour"],
+        "break_hour": old["break_hour"]}]

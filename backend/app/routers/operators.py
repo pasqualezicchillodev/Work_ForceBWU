@@ -1,11 +1,11 @@
-import csv
-import io
-
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
+from app.csv_upload import read_csv_upload
 from app.db import get_db
-from app.models import Operator, Team
+from app.models import Absence, Assignment, Operator, Plan, Team
+from app.routers.plans import refresh_solved_plans_alerts
+from app.routers.teams import check_teams_exist
 from app.schemas import OperatorIn, OperatorOut, TeamAssignIn
 
 router = APIRouter(prefix="/api/operators", tags=["operators"])
@@ -25,6 +25,7 @@ def list_operators(db: Session = Depends(get_db)):
 
 @router.post("", response_model=OperatorOut)
 def create_operator(data: OperatorIn, db: Session = Depends(get_db)):
+    check_teams_exist(db, data.team_ids)
     op = Operator(**data.model_dump())
     db.add(op)
     db.commit()
@@ -52,6 +53,7 @@ def assign_team(data: TeamAssignIn, db: Session = Depends(get_db)):
 @router.put("/{operator_id}", response_model=OperatorOut)
 def update_operator(operator_id: int, data: OperatorIn, db: Session = Depends(get_db)):
     op = get_or_404(db, operator_id)
+    check_teams_exist(db, data.team_ids)
     for k, v in data.model_dump().items():
         setattr(op, k, v)
     db.commit()
@@ -61,17 +63,26 @@ def update_operator(operator_id: int, data: OperatorIn, db: Session = Depends(ge
 
 @router.delete("/{operator_id}", status_code=204)
 def delete_operator(operator_id: int, db: Session = Depends(get_db)):
-    db.delete(get_or_404(db, operator_id))
+    op = get_or_404(db, operator_id)
+    # piani da ricalcolare: quelli con i suoi turni e quelli dei suoi team, dove gli
+    # alert lo citano fra i motivi dei buchi
+    with_shifts = {pid for (pid,) in db.query(Assignment.plan_id).filter_by(operator_id=op.id)}
+    touched = [p for p in db.query(Plan).all()
+               if p.id in with_shifts or set(p.team_ids) & set(op.team_ids)]
+    # SQLite qui non applica le foreign key: assenze e turni vanno tolti a mano, sennò
+    # restano orfani. I turni spariscono anche dai piani passati: senza l'operatore il
+    # piano non saprebbe a chi mostrarli e la validazione li segnalerebbe come errore.
+    db.query(Absence).filter_by(operator_id=op.id).delete()
+    db.query(Assignment).filter_by(operator_id=op.id).delete()
+    db.delete(op)
+    # il piano resta, con i buchi lasciati dai turni tolti visibili negli alert
+    refresh_solved_plans_alerts(db, touched)
     db.commit()
 
 
 @router.post("/import")
 async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
-    try:
-        content = (await file.read()).decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise HTTPException(400, "File non valido: usare un CSV con codifica UTF-8")
-    reader = csv.DictReader(io.StringIO(content))
+    reader = await read_csv_upload(file)
     by_name: dict[str, list[Operator]] = {}
     for op in db.query(Operator).all():
         by_name.setdefault(op.name.strip().lower(), []).append(op)

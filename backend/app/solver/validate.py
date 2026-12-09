@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from app.solver.catalog import BREAK_DURATIONS, BREAK_OFFSETS, worked_hours
-from app.solver.engine import contract_days, is_absent, operator_full_day_absences, week_len_in_range
+from app.solver.engine import contract_days_by_week, is_absent, iso_weeks
 
 
 def validate_assignments(assignments, operators, absences, coverage, rules, catalog=None, period=None) -> dict:
@@ -73,31 +73,24 @@ def validate_assignments(assignments, operators, absences, coverage, rules, cata
 
     # ore da contratto: giorni lavorati < giorni dovuti nella settimana
     if catalog:
-        first, last = period or (min(s.date for s in catalog), max(s.date for s in catalog))
-        weeks = defaultdict(set)
-        slots_by_date = defaultdict(list)
-        teams_by_date = defaultdict(set)
-        for s in catalog:
-            weeks[s.date.isocalendar()[:2]].add(s.date)
-            slots_by_date[s.date].append(s)
-            teams_by_date[s.date].add(s.team_id)
+        due_days = contract_days_by_week(operators, absences, catalog, rules, period)
+        weeks = iso_weeks(s.date for s in catalog)
         for op in operators:
-            for week, wdates in sorted(weeks.items()):
-                available = sum(
-                    1 for d in wdates
-                    if any(s.team_id in op.team_ids and worked_hours(s) == op.daily_hours
-                           and not is_absent(op.id, d, s.start_hour, s.end_hour, absences)
-                           for s in slots_by_date[d]))
-                due = contract_days(op.max_days_per_week,
-                                    week_len_in_range(min(wdates), first, last), available,
-                                    rules["min_rest_days_per_week"],
-                                    operator_full_day_absences(op, wdates, teams_by_date, absences))
+            for week, wdates in weeks.items():
+                due = due_days[(op.id, week)]
                 done = len({a.date for a in assignments
                             if a.operator_id == op.id and a.date in wdates})
                 if done < due:
                     violations.append({"code": "contract_days", "operator_id": op.id,
-                                       "date": min(wdates).isoformat(), "severity": "error",
+                                       "date": wdates[0].isoformat(), "severity": "error",
                                        "detail": f"{done} giorni < {due} da contratto"})
+                # H4 del solver: giorni di riposo minimi, solo nelle settimane piene
+                rest = rules["min_rest_days_per_week"]
+                if len(wdates) == 7 and done > 7 - rest:
+                    violations.append({"code": "rest_days", "operator_id": op.id,
+                                       "date": wdates[0].isoformat(),
+                                       "severity": "warning" if op.overtime_allowed else "error",
+                                       "detail": f"{done} giorni lavorati: servono almeno {rest} giorni di riposo"})
 
     # riposo tra turni consecutivi
     min_rest = rules["min_rest_hours_between_shifts"]

@@ -113,6 +113,81 @@ def test_set_coverage_nonexistent_team(client, monkeypatch):
     assert client.post(f"/api/assistant/actions/{action_id}/confirm").status_code == 409
 
 
+def test_write_tool_missing_required_field_is_400(client, monkeypatch):
+    # Un payload a cui manca un campo obbligatorio è un payload non valido (400),
+    # non un errore interno generico (500 da KeyError).
+    configure(client)
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [
+            {"id": "t1", "name": "set_coverage", "input": {
+                "date": "2026-08-03", "hour": 9, "required": 2}},
+            {"id": "t2", "name": "run_plan", "input": {}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "fai"}]}).json()
+    no_team, no_plan = (a["id"] for a in res["pending_actions"])
+    for action_id, field in ((no_team, "team_id"), (no_plan, "plan_id")):
+        confirmed = client.post(f"/api/assistant/actions/{action_id}/confirm")
+        assert confirmed.status_code == 400
+        assert field in confirmed.json()["detail"]
+        assert client.post(f"/api/assistant/actions/{action_id}/confirm").status_code == 409
+
+
+def test_read_tool_missing_required_field_answers_error(client, monkeypatch):
+    # Un tool di lettura senza un campo obbligatorio non deve far cadere la chat:
+    # il modello riceve un errore leggibile e può correggersi.
+    configure(client)
+    captured = {}
+
+    async def fake_chat(settings, messages, tools):
+        tool_msgs = [m for m in messages if m.get("role") == "tool"]
+        if not tool_msgs:
+            return {"text": None, "tool_calls": [{"id": "t1", "name": "get_plan_alerts", "input": {}}]}
+        captured["content"] = tool_msgs[-1]["content"]
+        return {"text": "Mi serve l'id del piano.", "tool_calls": []}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "alert?"}]})
+    assert res.status_code == 200
+    assert "plan_id" in captured["content"]
+
+
+def test_create_absence_via_assistant_is_validated(client, monkeypatch):
+    # Un'assenza creata dall'assistente passa per la stessa validazione della route
+    # REST: date invertite, tipo sconosciuto o operatore inesistente non devono
+    # finire nel DB.
+    configure(client)
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [
+            {"id": "t1", "name": "create_absence", "input": {
+                "operator_id": 999, "type": "boh",
+                "start_date": "2027-02-10", "end_date": "2027-02-01"}},
+            {"id": "t2", "name": "create_absence", "input": {
+                "operator_id": 999, "type": "vacation",
+                "start_date": "2027-02-01", "end_date": "2027-02-10"}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "metti ferie"}]}).json()
+    bad_dates, no_operator = (a["id"] for a in res["pending_actions"])
+
+    confirmed = client.post(f"/api/assistant/actions/{bad_dates}/confirm")
+    assert confirmed.status_code == 400
+    assert "end_date" in confirmed.json()["detail"]
+    again = client.post(f"/api/assistant/actions/{bad_dates}/confirm")
+    assert again.status_code == 409 and "failed" in again.json()["detail"]
+
+    confirmed = client.post(f"/api/assistant/actions/{no_operator}/confirm")
+    assert confirmed.status_code == 404
+    assert confirmed.json()["detail"] == "Operatore non trovato"
+
+    absences = client.get("/api/absences")
+    assert absences.status_code == 200
+    assert absences.json() == []
+
+
 def test_confirm_unknown_tool_fails_loudly(client, monkeypatch):
     # is_write() filtra sui nomi in TOOLS, quindi il chat-loop non crea mai una
     # pending_action per un tool_name non riconosciuto. Il caso da coprire è una
@@ -265,3 +340,108 @@ def test_sanitize_alerts_translates_reason_codes():
     assert "available_tradeoff" not in dumped
     assert "week_homogeneity" not in dumped
     assert out[0]["reasons"][0]["motivo"]  # frase italiana presente
+
+
+def test_pending_action_shows_names_not_only_ids(client, monkeypatch):
+    # La card di conferma deve far vedere a chi/cosa si applica l'azione: con il
+    # solo "Operatore: 7" un id sbagliato (o iniettato) passa inosservato.
+    configure(client)
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Maria Rossi", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+    plan_id = client.post("/api/plans", json={"name": "W32", "team_ids": [team_id],
+                          "start_date": "2026-08-03", "end_date": "2026-08-03"}).json()["id"]
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [
+            {"id": "t1", "name": "create_absence", "input": {
+                "operator_id": op_id, "type": "vacation",
+                "start_date": "2027-02-01", "end_date": "2027-02-10"}},
+            {"id": "t2", "name": "create_operator", "input": {
+                "name": "Luca", "daily_hours": 8, "team_ids": [team_id, 999, 10**30]}},
+            {"id": "t3", "name": "set_coverage", "input": {
+                "team_id": 999, "date": "2026-08-03", "hour": 9, "required": 1}},
+            {"id": "t4", "name": "run_plan", "input": {"plan_id": plan_id}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "fai"}]}).json()
+    absence, operator, coverage, run = res["pending_actions"]
+    assert absence["labels"] == {"operator_id": "Maria Rossi"}
+    assert operator["labels"] == {"team_ids": ["Support", "inesistente", "inesistente"]}
+    assert coverage["labels"] == {"team_id": "inesistente"}
+    assert run["labels"] == {"plan_id": "W32"}
+    assert absence["payload"]["operator_id"] == op_id   # l'id resta disponibile
+
+
+def test_malformed_tool_arguments_from_provider_is_502(client, monkeypatch):
+    # Un provider compatibile OpenAI che manda argomenti del tool non JSON non deve
+    # far cadere la chat con un 500 generico: è una risposta difettosa del provider.
+    client.put("/api/settings/assistant", json={
+        "provider": "openai", "api_key": "test-key", "base_url": "", "model": ""})
+
+    async def fake_post(url, headers, body):
+        return {"choices": [{"message": {"content": None, "tool_calls": [{
+            "id": "c1", "type": "function",
+            "function": {"name": "list_teams", "arguments": "{"}}]}}]}
+
+    monkeypatch.setattr("app.assistant.providers._post", fake_post)
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "che team ci sono?"}]})
+    assert res.status_code == 502
+    assert "list_teams" in res.json()["detail"]
+    assert "non valid" in res.json()["detail"]
+
+
+def test_confirm_create_operator_with_deleted_team_fails(client, monkeypatch):
+    # Frank propone l'operatore nel team 5, l'utente cancella il team e poi conferma:
+    # l'operatore non deve nascere con il riferimento al team cancellato
+    configure(client)
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [{"id": "t1", "name": "create_operator", "input": {
+            "name": "Maria", "daily_hours": 8, "team_ids": [team_id]}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "aggiungi Maria"}]}).json()
+    action_id = res["pending_actions"][0]["id"]
+    assert client.delete(f"/api/teams/{team_id}").status_code == 204
+
+    confirmed = client.post(f"/api/assistant/actions/{action_id}/confirm")
+    assert confirmed.status_code == 404
+    assert confirmed.json()["detail"] == f"Team non trovati: [{team_id}]"
+    assert client.get("/api/operators").json() == []
+    again = client.post(f"/api/assistant/actions/{action_id}/confirm")
+    assert again.status_code == 409 and "failed" in again.json()["detail"]
+
+
+def test_confirm_rejects_ids_that_are_not_real_ints(client, monkeypatch):
+    # la card mostra "inesistente" per un id 1.0 o true: la conferma non deve
+    # eseguirlo comunque (pydantic e db.get li coerciscono a 1)
+    configure(client)
+    team_id = client.post("/api/teams", json={
+        "name": "Support", "service_hours": {"mon": [9, 18]}}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Anna", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+    plan = client.post("/api/plans", json={"name": "W32", "team_ids": [team_id],
+                "start_date": "2026-08-03", "end_date": "2026-08-03"}).json()
+    assert op_id == 1 and plan["id"] == 1
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [
+            {"id": "t1", "name": "run_plan", "input": {"plan_id": 1.0}},
+            {"id": "t2", "name": "create_absence", "input": {
+                "operator_id": True, "type": "vacation",
+                "start_date": "2027-02-01", "end_date": "2027-02-10"}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "fai cose"}]}).json()
+    assert [a["labels"] for a in res["pending_actions"]] == [
+        {"plan_id": "inesistente"}, {"operator_id": "inesistente"}]
+    for action in res["pending_actions"]:
+        confirmed = client.post(f"/api/assistant/actions/{action['id']}/confirm")
+        assert confirmed.status_code == 400
+        again = client.post(f"/api/assistant/actions/{action['id']}/confirm")
+        assert again.status_code == 409 and "failed" in again.json()["detail"]
+    assert client.get("/api/plans/1").json()["plan"]["status"] == "draft"
+    assert client.get("/api/absences").json() == []
