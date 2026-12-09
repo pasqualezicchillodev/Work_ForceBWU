@@ -156,8 +156,8 @@ def test_read_tool_missing_required_field_answers_error(client, monkeypatch):
 
 def test_create_absence_via_assistant_is_validated(client, monkeypatch):
     # Un'assenza creata dall'assistente passa per la stessa validazione della route
-    # REST: date invertite o operatore inesistente non devono finire nel DB, perché
-    # poi GET /api/absences risponderebbe 500 per sempre (AbsenceOut le rifiuta).
+    # REST: date invertite, tipo sconosciuto o operatore inesistente non devono
+    # finire nel DB.
     configure(client)
     monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
         {"text": None, "tool_calls": [

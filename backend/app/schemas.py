@@ -58,7 +58,10 @@ class OperatorOut(OperatorIn):
         return self.daily_hours * self.max_days_per_week
 
 
-class AbsenceIn(BaseModel):
+ABSENCE_TYPES = ("vacation", "permit", "sick")
+
+
+class AbsenceBase(BaseModel):
     operator_id: int
     type: str
     start_date: date
@@ -66,14 +69,25 @@ class AbsenceIn(BaseModel):
     start_hour: int | None = None
     end_hour: int | None = None
 
+
+class AbsenceIn(AbsenceBase):
     @model_validator(mode="after")
     def _check_dates(self):
         if self.end_date < self.start_date:
             raise ValueError("end_date deve essere >= start_date")
+        if self.type not in ABSENCE_TYPES:
+            raise ValueError(f"Tipo di assenza non valido: usa {', '.join(ABSENCE_TYPES)}")
+        # giornata intera (nessuna ora) o fascia completa: il solver confronta entrambe
+        if (self.start_hour is None) != (self.end_hour is None):
+            raise ValueError("Per un'assenza a ore servono sia start_hour sia end_hour")
+        if self.start_hour is not None and not (0 <= self.start_hour < self.end_hour <= 24):
+            raise ValueError("Orario dell'assenza non valido: serve 0 <= start_hour < end_hour <= 24")
         return self
 
 
-class AbsenceOut(AbsenceIn):
+# AbsenceOut non eredita i controlli di AbsenceIn: un'assenza salvata prima dei
+# controlli deve restare leggibile ed eliminabile.
+class AbsenceOut(AbsenceBase):
     model_config = ConfigDict(from_attributes=True)
     id: int
 

@@ -159,3 +159,23 @@ def test_team_rejects_invalid_service_hours(client):
     res = client.put(f"/api/teams/{team_id}", json={"name": "Support", "service_hours": ok})
     assert res.status_code == 200
     assert res.json()["service_hours"] == ok
+
+
+def test_absence_rejects_partial_or_invalid_hours_and_unknown_type(client):
+    # un'assenza con solo start_hour passava e poi /run faceva 500 (confronto con None)
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Anna", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+    base = {"operator_id": op_id, "type": "permit",
+            "start_date": "2026-08-03", "end_date": "2026-08-03"}
+
+    for extra in [{"start_hour": 9}, {"end_hour": 13}, {"start_hour": 9, "end_hour": 30},
+                  {"start_hour": 13, "end_hour": 9}, {"start_hour": -1, "end_hour": 9},
+                  {"type": "boh"}]:
+        assert client.post("/api/absences", json={**base, **extra}).status_code == 422, extra
+
+    res = client.post("/api/absences", json={**base, "start_hour": 9, "end_hour": 13})
+    assert res.status_code == 200
+    abs_id = res.json()["id"]
+    assert client.put(f"/api/absences/{abs_id}", json={**base, "start_hour": 9}).status_code == 422
+    assert client.get("/api/absences").json()[0]["end_hour"] == 13
