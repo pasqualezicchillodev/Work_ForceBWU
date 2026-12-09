@@ -155,3 +155,25 @@ def test_contract_days_reduced_by_absence():
     out = validate_assignments(assigns, [op()], absences, [], DEFAULT_RULES,
                                catalog=_week_catalog())
     assert not any(x["code"] == "contract_days" for x in out["violations"])
+
+
+def test_rest_days_violation_in_full_week():
+    # H4 del solver: in una settimana piena del catalogo al massimo 7 - 2 giorni di lavoro.
+    # Con max_days_per_week 7 né week_days_limit né contract_days lo vedevano.
+    six = [AssignmentData(1, 1, MON + timedelta(days=i), 9, 18, break_hour=13) for i in range(6)]
+    out = validate_assignments(six, [op(max_days=7)], [], [], DEFAULT_RULES, catalog=_week_catalog())
+    v = [x for x in out["violations"] if x["code"] == "rest_days"]
+    assert len(v) == 1, out
+    assert v[0]["severity"] == "error" and v[0]["date"] == MON.isoformat()
+    assert v[0]["detail"] == "6 giorni lavorati: servono almeno 2 giorni di riposo"
+
+    # straordinario ammesso: avviso, come week_days_limit
+    out = validate_assignments(six, [op(max_days=7, overtime=True)], [], [], DEFAULT_RULES,
+                               catalog=_week_catalog())
+    assert [x["severity"] for x in out["violations"] if x["code"] == "rest_days"] == ["warning"]
+
+    # 5 giorni, o settimana non piena nel catalogo (il solver non applica H4): nessuna violazione
+    out = validate_assignments(six[:5], [op(max_days=7)], [], [], DEFAULT_RULES, catalog=_week_catalog())
+    assert not any(x["code"] == "rest_days" for x in out["violations"])
+    out = validate_assignments(six, [op(max_days=7)], [], [], DEFAULT_RULES, catalog=_week_catalog()[:6])
+    assert not any(x["code"] == "rest_days" for x in out["violations"])

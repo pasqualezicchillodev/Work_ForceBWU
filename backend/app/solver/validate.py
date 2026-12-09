@@ -84,6 +84,13 @@ def validate_assignments(assignments, operators, absences, coverage, rules, cata
                     violations.append({"code": "contract_days", "operator_id": op.id,
                                        "date": wdates[0].isoformat(), "severity": "error",
                                        "detail": f"{done} giorni < {due} da contratto"})
+                # H4 del solver: giorni di riposo minimi, solo nelle settimane piene
+                rest = rules["min_rest_days_per_week"]
+                if len(wdates) == 7 and done > 7 - rest:
+                    violations.append({"code": "rest_days", "operator_id": op.id,
+                                       "date": wdates[0].isoformat(),
+                                       "severity": "warning" if op.overtime_allowed else "error",
+                                       "detail": f"{done} giorni lavorati: servono almeno {rest} giorni di riposo"})
 
     # riposo tra turni consecutivi
     min_rest = rules["min_rest_hours_between_shifts"]
