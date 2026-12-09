@@ -317,6 +317,24 @@ def test_run_with_invalid_stored_absence_returns_422_not_500(client):
     assert "Anna" in res.json()["detail"]
 
 
+def test_run_with_stored_absence_of_unknown_type_still_works(client):
+    # prima dei controlli il tipo era libero ("holiday", "ferie"): il solver non lo
+    # legge, quindi un tipo sconosciuto non deve bloccare /run, /validate e PUT
+    from app.models import Absence
+
+    team_id, op_id = seed(client)
+    plan = make_plan(client, team_id)["id"]
+    _write_db(lambda db: db.add(Absence(operator_id=op_id, type="holiday",
+                                        start_date=Date(2026, 8, 10), end_date=Date(2026, 8, 10))))
+    res = client.post(f"/api/plans/{plan}/run")
+    assert res.status_code == 200, res.text
+    assert client.post(f"/api/plans/{plan}/validate").status_code == 200
+    shifts = client.get(f"/api/plans/{plan}").json()["assignments"]
+    body = [{k: s[k] for k in ("operator_id", "team_id", "date", "start_hour", "end_hour",
+                               "break_hour")} for s in shifts]
+    assert client.put(f"/api/plans/{plan}/assignments", json=body).status_code == 200
+
+
 def test_get_plan_survives_stored_shift_past_midnight(client):
     # turni generati da un team "9-30" prima dei controlli: il piano deve restare
     # leggibile per poterli correggere

@@ -71,18 +71,27 @@ class AbsenceBase(BaseModel):
     end_hour: int | None = None
 
 
-class AbsenceIn(AbsenceBase):
+class AbsencePeriod(AbsenceBase):
+    """Solo i campi che il solver legge (date e ore): con questo si ricontrollano le
+    assenze salvate prima dei controlli, il cui tipo può essere libero ("holiday")."""
+
     @model_validator(mode="after")
-    def _check_dates(self):
+    def _check_period(self):
         if self.end_date < self.start_date:
             raise ValueError("end_date deve essere >= start_date")
-        if self.type not in ABSENCE_TYPES:
-            raise ValueError(f"Tipo di assenza non valido: usa {', '.join(ABSENCE_TYPES)}")
         # giornata intera (nessuna ora) o fascia completa: il solver confronta entrambe
         if (self.start_hour is None) != (self.end_hour is None):
             raise ValueError("Per un'assenza a ore servono sia start_hour sia end_hour")
         if self.start_hour is not None and not (0 <= self.start_hour < self.end_hour <= 24):
             raise ValueError("Orario dell'assenza non valido: serve 0 <= start_hour < end_hour <= 24")
+        return self
+
+
+class AbsenceIn(AbsencePeriod):
+    @model_validator(mode="after")
+    def _check_type(self):
+        if self.type not in ABSENCE_TYPES:
+            raise ValueError(f"Tipo di assenza non valido: usa {', '.join(ABSENCE_TYPES)}")
         return self
 
 

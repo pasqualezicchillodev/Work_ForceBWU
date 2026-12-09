@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Absence, Assignment, CoverageRequirement, Operator, Plan, Team
 from app.rules import PlanRules
-from app.schemas import (AbsenceIn, AssignmentIn, AssignmentOut, CoverageIn, PlanExtendIn, PlanIn,
-                         PlanOut, TeamIn)
+from app.schemas import (AbsencePeriod, AssignmentIn, AssignmentOut, CoverageIn, PlanExtendIn,
+                         PlanIn, PlanOut, TeamIn)
 from app.solver.catalog import generate_catalog
 from app.solver.diagnostics import diagnose_gaps, soft_alerts, soft_report_from_assignments
 from app.solver.engine import AbsenceData, AssignmentData, CoverageData, Gap, OperatorData, solve_plan
@@ -64,7 +64,7 @@ def load_solver_inputs(db: Session, plan: Plan):
     names = {o.id: o.name for o in operators}
     rows = db.query(Absence).filter(Absence.operator_id.in_(list(names))).all()
     for a in rows:
-        _check(AbsenceIn, a, f"Assenza di «{names[a.operator_id]}» dal {a.start_date.isoformat()} non valida",
+        _check(AbsencePeriod, a, f"Assenza di «{names[a.operator_id]}» dal {a.start_date.isoformat()} non valida",
                "eliminala e reinseriscila nella pagina Assenze")
     absences = [AbsenceData(a.operator_id, a.start_date, a.end_date, a.start_hour, a.end_hour)
                 for a in rows]
