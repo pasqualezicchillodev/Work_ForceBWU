@@ -1,3 +1,5 @@
+import { apiErrorMessage } from "../lib/apiError";
+
 const API = "http://localhost:8000/api";
 
 export async function api<T>(path: string, opts?: RequestInit): Promise<T> {
@@ -5,16 +7,7 @@ export async function api<T>(path: string, opts?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json" },
     ...opts,
   });
-  if (!res.ok) {
-    const text = await res.text();
-    let detail: string | undefined;
-    try {
-      detail = JSON.parse(text)?.detail;
-    } catch {
-      // corpo non-JSON: si usa il testo grezzo sotto
-    }
-    throw new Error(typeof detail === "string" ? detail : text);
-  }
+  if (!res.ok) throw new Error(apiErrorMessage(await res.text()));
   return res.status === 204 ? (undefined as T) : res.json();
 }
 

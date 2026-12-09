@@ -168,3 +168,31 @@ def test_deleted_plan_id_not_reused(client):
     old = make_plan(client, team_id)["id"]
     assert client.delete(f"/api/plans/{old}").status_code == 204
     assert make_plan(client, team_id)["id"] != old
+
+
+def test_create_plan_rejects_end_before_start(client):
+    team_id, _ = seed(client)
+    res = client.post("/api/plans", json={
+        "name": "Rovesciato", "team_ids": [team_id],
+        "start_date": "2026-08-10", "end_date": "2026-08-03"})
+    assert res.status_code == 422
+    assert client.get("/api/plans").json() == []
+
+
+def test_list_plans_survives_legacy_plan_with_end_before_start(client):
+    # piani creati prima del controllo sulle date: la lista non deve diventare un 500,
+    # sennò non si possono nemmeno vedere ed eliminare dall'interfaccia
+    from app.db import get_db
+    from app.main import app
+    from app.models import Plan
+
+    team_id, _ = seed(client)
+    plan = make_plan(client, team_id)
+    db = next(app.dependency_overrides[get_db]())
+    row = db.get(Plan, plan["id"])
+    row.start_date, row.end_date = row.end_date, row.start_date.replace(day=1)
+    db.commit()
+    db.close()
+
+    assert client.get("/api/plans").status_code == 200
+    assert client.get(f"/api/plans/{plan['id']}").status_code == 200

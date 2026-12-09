@@ -73,7 +73,7 @@ class CoverageOut(CoverageIn):
     id: int
 
 
-class PlanIn(BaseModel):
+class PlanBase(BaseModel):
     name: str
     team_ids: list[int]
     start_date: date
@@ -81,7 +81,17 @@ class PlanIn(BaseModel):
     rules: dict = {}
 
 
-class PlanOut(PlanIn):
+class PlanIn(PlanBase):
+    @model_validator(mode="after")
+    def _check_dates(self):
+        if self.end_date < self.start_date:
+            raise ValueError("La data di fine non può precedere la data di inizio")
+        return self
+
+
+# PlanOut non eredita i controlli di PlanIn: un piano salvato prima dei controlli
+# deve restare leggibile (ed eliminabile), non far fallire la lista con un 500.
+class PlanOut(PlanBase):
     model_config = ConfigDict(from_attributes=True)
     id: int
     status: str

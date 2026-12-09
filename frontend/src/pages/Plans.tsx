@@ -325,6 +325,7 @@ export default function Plans() {
               <Input
                 type="date"
                 className="mt-1"
+                min={form.start_date || undefined}
                 value={form.end_date}
                 onChange={(e) => setForm({ ...form, end_date: e.target.value })}
               />
