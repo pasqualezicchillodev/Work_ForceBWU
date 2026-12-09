@@ -7,10 +7,10 @@ import {
 } from "react";
 import { api } from "../api/client";
 import { actionDoneMessage } from "../lib/actionResult";
+import { PendingAction, pendingFields } from "../lib/pendingAction";
 import { Alert, Button, Icon, Input } from "./ui";
 
 interface Msg { role: "user" | "assistant"; content: string }
-interface PendingAction { id: number; tool_name: string; payload: Record<string, unknown> }
 
 const ACTION_LABELS: Record<string, string> = {
   create_operator: "Crea operatore",
@@ -19,34 +19,6 @@ const ACTION_LABELS: Record<string, string> = {
   run_plan: "Genera turni",
   extend_plan: "Estendi piano",
 };
-
-const FIELD_LABELS: Record<string, string> = {
-  name: "Nome",
-  daily_hours: "Ore giornaliere",
-  max_days_per_week: "Giorni max/settimana",
-  overtime_allowed: "Straordinari consentiti",
-  skills: "Competenze",
-  team_ids: "Team",
-  operator_id: "Operatore",
-  type: "Tipo",
-  start_date: "Dal",
-  end_date: "Al",
-  team_id: "Team",
-  date: "Data",
-  hour: "Ora",
-  required: "Richiesti",
-  required_skill: "Richiesti con competenza",
-  skill: "Competenza",
-  plan_id: "Piano",
-  weeks: "Settimane",
-};
-
-function fieldValue(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  if (Array.isArray(value)) return value.length ? value.join(", ") : null;
-  if (typeof value === "boolean") return value ? "Sì" : "No";
-  return String(value);
-}
 
 export interface ChatLayout {
   open: boolean;
@@ -293,16 +265,14 @@ export default function ChatPanel({
               Conferma azione: {ACTION_LABELS[a.tool_name] ?? a.tool_name}
             </div>
             <div className="space-y-0.5">
-              {Object.entries(a.payload).map(([k, v]) => {
-                const val = fieldValue(v);
-                if (val === null) return null;
-                return (
-                  <div key={k}>
-                    <span className="text-warning-700">{FIELD_LABELS[k] ?? k}:</span>{" "}
-                    {val}
-                  </div>
-                );
-              })}
+              {pendingFields(a.payload, a.labels).map((f) => (
+                <div key={f.key}>
+                  <span className="text-warning-700">{f.label}:</span> {f.value}
+                  {f.ids !== null && (
+                    <span className="ml-1 text-[10px] text-neutral-500">(id {f.ids})</span>
+                  )}
+                </div>
+              ))}
             </div>
             <div className="flex gap-2 pt-0.5">
               <Button

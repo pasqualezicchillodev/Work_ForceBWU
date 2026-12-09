@@ -340,3 +340,34 @@ def test_sanitize_alerts_translates_reason_codes():
     assert "available_tradeoff" not in dumped
     assert "week_homogeneity" not in dumped
     assert out[0]["reasons"][0]["motivo"]  # frase italiana presente
+
+
+def test_pending_action_shows_names_not_only_ids(client, monkeypatch):
+    # La card di conferma deve far vedere a chi/cosa si applica l'azione: con il
+    # solo "Operatore: 7" un id sbagliato (o iniettato) passa inosservato.
+    configure(client)
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Maria Rossi", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+    plan_id = client.post("/api/plans", json={"name": "W32", "team_ids": [team_id],
+                          "start_date": "2026-08-03", "end_date": "2026-08-03"}).json()["id"]
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [
+            {"id": "t1", "name": "create_absence", "input": {
+                "operator_id": op_id, "type": "vacation",
+                "start_date": "2027-02-01", "end_date": "2027-02-10"}},
+            {"id": "t2", "name": "create_operator", "input": {
+                "name": "Luca", "daily_hours": 8, "team_ids": [team_id, 999, 10**30]}},
+            {"id": "t3", "name": "set_coverage", "input": {
+                "team_id": 999, "date": "2026-08-03", "hour": 9, "required": 1}},
+            {"id": "t4", "name": "run_plan", "input": {"plan_id": plan_id}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "fai"}]}).json()
+    absence, operator, coverage, run = res["pending_actions"]
+    assert absence["labels"] == {"operator_id": "Maria Rossi"}
+    assert operator["labels"] == {"team_ids": ["Support", "inesistente", "inesistente"]}
+    assert coverage["labels"] == {"team_id": "inesistente"}
+    assert run["labels"] == {"plan_id": "W32"}
+    assert absence["payload"]["operator_id"] == op_id   # l'id resta disponibile

@@ -123,6 +123,33 @@ def execute_read(name: str, args: dict, db):
     return {"error": f"tool sconosciuto: {name}"}
 
 
+_ID_FIELDS = {"operator_id": Operator, "operator_ids": Operator,
+              "team_id": Team, "team_ids": Team, "plan_id": Plan}
+
+
+def _id_name(model, value, db) -> str:
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value)
+    # oltre 2**63 SQLite alza OverflowError: l'id non può comunque esistere
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 < value < 2**63:
+        return "inesistente"
+    row = db.get(model, value)
+    return row.name if row else "inesistente"
+
+
+def payload_labels(args: dict, db) -> dict:
+    """Nomi degli operatori, team e piani a cui puntano gli id del payload, per la
+    card di conferma: con il solo id un riferimento sbagliato non si riconosce."""
+    labels = {}
+    for key, model in _ID_FIELDS.items():
+        if key not in args:
+            continue
+        value = args[key]
+        labels[key] = ([_id_name(model, v, db) for v in value] if isinstance(value, list)
+                       else _id_name(model, value, db))
+    return labels
+
+
 class ToolError(Exception):
     """Fallimento di un tool write che deve essere visibile all'utente, non incassato
     come se l'azione fosse riuscita."""
