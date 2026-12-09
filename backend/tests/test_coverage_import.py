@@ -59,3 +59,19 @@ def test_csv_import_malformed_row(client):
     assert res.status_code == 200
     assert res.json()["imported"] == 1
     assert len(res.json()["errors"]) == 1
+
+
+def test_csv_import_duplicate_rows_last_wins(client):
+    team_id = make_team(client, "A")
+    csv_data = (
+        "team,data,fascia,richiesti,richiesti_bilingue\n"
+        "A,2027-01-04,9:00,3,0\n"
+        "A,2027-01-04,9:00,5,1\n"
+    )
+    res = client.post("/api/coverage/import",
+                      files={"file": ("forecast.csv", io.BytesIO(csv_data.encode()), "text/csv")})
+    assert res.status_code == 200
+    rows = client.get("/api/coverage", params={"team_id": team_id}).json()
+    assert len(rows) == 1
+    assert rows[0]["required"] == 5
+    assert rows[0]["required_skill"] == 1

@@ -25,6 +25,9 @@ def upsert(db: Session, data: CoverageIn) -> CoverageRequirement:
     else:
         row = CoverageRequirement(**data.model_dump())
         db.add(row)
+        # La sessione ha autoflush=False: senza flush la query qui sopra non vede
+        # la riga appena aggiunta e un CSV con chiavi ripetute fallisce al commit.
+        db.flush()
     return row
 
 
