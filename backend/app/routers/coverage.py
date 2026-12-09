@@ -1,10 +1,9 @@
-import csv
-import io
 from datetime import date as Date
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
+from app.csv_upload import read_csv_upload
 from app.db import get_db
 from app.models import CoverageRequirement, Team
 from app.schemas import CoverageIn, CoverageOut
@@ -65,9 +64,8 @@ def delete_coverage(coverage_id: int, db: Session = Depends(get_db)):
 
 @router.post("/import")
 async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
-    content = (await file.read()).decode("utf-8-sig")
-    reader = csv.DictReader(io.StringIO(content))
-    teams = {t.name: t.id for t in db.query(Team).all()}
+    reader = await read_csv_upload(file)
+    teams ={t.name: t.id for t in db.query(Team).all()}
     imported, errors = 0, []
     for n, row in enumerate(reader, start=2):
         try:

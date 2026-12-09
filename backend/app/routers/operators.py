@@ -1,9 +1,7 @@
-import csv
-import io
-
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
+from app.csv_upload import read_csv_upload
 from app.db import get_db
 from app.models import Absence, Assignment, Operator, Team
 from app.schemas import OperatorIn, OperatorOut, TeamAssignIn
@@ -73,11 +71,7 @@ def delete_operator(operator_id: int, db: Session = Depends(get_db)):
 
 @router.post("/import")
 async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
-    try:
-        content = (await file.read()).decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise HTTPException(400, "File non valido: usare un CSV con codifica UTF-8")
-    reader = csv.DictReader(io.StringIO(content))
+    reader = await read_csv_upload(file)
     by_name: dict[str, list[Operator]] = {}
     for op in db.query(Operator).all():
         by_name.setdefault(op.name.strip().lower(), []).append(op)

@@ -75,3 +75,15 @@ def test_csv_import_duplicate_rows_last_wins(client):
     assert len(rows) == 1
     assert rows[0]["required"] == 5
     assert rows[0]["required_skill"] == 1
+
+
+def test_csv_import_not_utf8_is_400(client):
+    make_team(client, "Assistenza Più")
+    csv_data = (
+        "team,data,fascia,richiesti,richiesti_bilingue\n"
+        "Assistenza Più,2027-01-04,9:00,3,0\n"
+    )
+    res = client.post("/api/coverage/import",
+                      files={"file": ("forecast.csv", io.BytesIO(csv_data.encode("latin-1")), "text/csv")})
+    assert res.status_code == 400
+    assert "UTF-8" in res.json()["detail"]
