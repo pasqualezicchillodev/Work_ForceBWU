@@ -8,6 +8,10 @@ Progetto personale, non del team IT.
 - Gli handoff e i materiali di sessione restano in `C:\Users\giuse\Documents\handoff\work_force\`,
   come da regola globale.
 
+- Il `README.md` (in inglese, per chi arriva al progetto open source) spiega a cosa serve l'app
+  e come si usa. Quando una modifica lo rende falso o incompleto (una funzione, un comando, un
+  formato, un provider), aggiornalo nella stessa PR.
+
 ## Avvio in locale (Windows, PowerShell)
 
 Il backend è Python (FastAPI + SQLite), il frontend è React + Vite. `npm` si usa solo in

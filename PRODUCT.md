@@ -83,3 +83,6 @@ off-white `#F9F5F1` come "bianco" globale, accento violetto polveroso (`brand`,
 hue OKLCH 297, chroma bassa), neutri greige caldi (hue 80), semantici mappati
 sulle scale Tailwind (emerald / amber / red / sky). Font: Inter. Ombre: `card`
 ed `elevated`. Le nuove superfici usano questi token, non ne introducono altri.
+
+Tema chiaro e scuro: lo scuro, con lo stesso viola del brand, segue l'impostazione
+di sistema finché l'utente non sceglie con il pulsante nella barra in alto.
