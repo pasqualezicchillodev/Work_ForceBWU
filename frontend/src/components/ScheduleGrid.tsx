@@ -23,6 +23,7 @@ import {
   skilledAt,
   weekBands,
 } from "../lib/planMath";
+import { shiftFromDraft } from "../lib/shiftDraft";
 
 const TEAM_TINTS = [
   "bg-brand-600",
@@ -266,18 +267,13 @@ export default function ScheduleGrid({
       closeEditor();
       return;
     }
-    const hasBreak = duration === 8;
-    const end_hour = start + duration + (hasBreak ? 1 : 0);
-    const break_hour = hasBreak ? start + 4 : null;
     markDirty([
       ...rest,
       {
         operator_id: editing.opId,
         team_id: draft.team_id,
         date: editing.date,
-        start_hour: start,
-        end_hour,
-        break_hour,
+        ...shiftFromDraft(start, duration, cellOf(editing.opId, editing.date)),
       },
     ]);
     closeEditor();
