@@ -4,6 +4,7 @@ import {
   datesOf,
   dayStats,
   hourCoverage,
+  planAssignments,
   plannedAt,
   serviceWindow,
   shiftGeometry,
@@ -191,6 +192,24 @@ describe("dayStats con più team e skill per riga", () => {
       dayStats(["2026-06-08"], coverage, plannedAt(spanish), skilledAt(spanish, operators))[0]
         .gapCells,
     ).toBe(0);
+  });
+});
+
+describe("planAssignments", () => {
+  it("un operatore senza team del piano non copre il fabbisogno (come /validate)", () => {
+    const assignments: Assignment[] = [
+      { operator_id: 1, team_id: 1, date: "2026-06-08", start_hour: 9, end_hour: 10, break_hour: null },
+    ];
+    const row = { team_id: 1, date: "2026-06-08", hour: 9, required: 1, required_skill: 0, skill: "english" };
+    const missing = (operators: { id: number; team_ids: number[] }[]) =>
+      dayStats(
+        ["2026-06-08"],
+        [row],
+        plannedAt(planAssignments(assignments, operators, [1])),
+        {},
+      )[0].missing;
+    expect(missing([{ id: 1, team_ids: [1] }])).toBe(0);
+    expect(missing([{ id: 1, team_ids: [] }])).toBe(1);
   });
 });
 

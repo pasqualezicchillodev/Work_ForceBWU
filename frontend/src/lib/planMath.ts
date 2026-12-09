@@ -25,6 +25,18 @@ export function serviceWindow(teams: Team[]): { h0: number; h1: number; span: nu
   return { h0, h1, span: h1 - h0 };
 }
 
+/** Turni degli operatori con almeno un team del piano: gli altri il backend li scarta (load_solver_inputs). */
+export function planAssignments(
+  assignments: Assignment[],
+  operators: Pick<Operator, "id" | "team_ids">[],
+  planTeamIds: number[],
+): Assignment[] {
+  const inPlan = new Set(
+    operators.filter((o) => o.team_ids.some((t) => planTeamIds.includes(t))).map((o) => o.id),
+  );
+  return assignments.filter((a) => inPlan.has(a.operator_id));
+}
+
 /** Hour-bucket staffed counts per team, skipping break_hour. Key = `${team_id}|${date}|${hour}`. */
 export function plannedAt(assignments: Assignment[]): Record<string, number> {
   const out: Record<string, number> = {};

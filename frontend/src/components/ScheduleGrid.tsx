@@ -17,6 +17,7 @@ import {
   dayStats,
   dowIndex,
   isClosedDay,
+  planAssignments,
   plannedAt,
   serviceWindow,
   shiftGeometry,
@@ -115,8 +116,9 @@ export default function ScheduleGrid({
   const primaryTeam = planTeams[0];
   const multiTeam = detail.plan.team_ids.length > 1;
 
-  const planned = plannedAt(assignments);
-  const stats = dayStats(dates, coverage, planned, skilledAt(assignments, operators));
+  const counted = planAssignments(assignments, operators, detail.plan.team_ids);
+  const planned = plannedAt(counted);
+  const stats = dayStats(dates, coverage, planned, skilledAt(counted, operators));
   const hoursByDate: Record<string, number> = {};
   for (const a of assignments) {
     hoursByDate[a.date] = (hoursByDate[a.date] ?? 0) + assignmentHours(a);

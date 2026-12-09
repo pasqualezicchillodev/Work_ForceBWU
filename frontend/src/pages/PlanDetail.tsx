@@ -19,6 +19,7 @@ import {
   assignmentHours,
   datesOf,
   dayStats,
+  planAssignments,
   plannedAt,
   skilledAt,
   softCount,
@@ -122,8 +123,9 @@ export default function PlanDetailPage() {
   const kpi = useMemo(() => {
     if (!detail) return null;
     const dates = datesOf(detail.plan.start_date, detail.plan.end_date);
-    const planned = plannedAt(detail.assignments);
-    const skilled = skilledAt(detail.assignments, operators);
+    const counted = planAssignments(detail.assignments, operators, detail.plan.team_ids);
+    const planned = plannedAt(counted);
+    const skilled = skilledAt(counted, operators);
     const stats = dayStats(dates, coverage, planned, skilled);
     const totReq = stats.reduce((s, d) => s + d.required, 0);
     const totMiss = stats.reduce((s, d) => s + d.missing, 0);
@@ -245,7 +247,7 @@ export default function PlanDetailPage() {
         )}
         {tab === "heatmap" && (
           <div className="min-h-0 flex-1 overflow-auto">
-            <CoverageHeatmap detail={detail} coverage={coverage} teams={teams} />
+            <CoverageHeatmap detail={detail} coverage={coverage} teams={teams} operators={operators} />
           </div>
         )}
         {tab === "alerts" && (

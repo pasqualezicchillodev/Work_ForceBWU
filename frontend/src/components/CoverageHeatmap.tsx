@@ -1,12 +1,20 @@
-import { Coverage, PlanDetail, Team } from "../api/client";
+import { Coverage, Operator, PlanDetail, Team } from "../api/client";
 import { coverageClass } from "../lib/heatmap";
 import { dowShort } from "../lib/format";
-import { datesOf, dowIndex, hourCoverage, plannedAt, serviceWindow } from "../lib/planMath";
+import {
+  datesOf,
+  dowIndex,
+  hourCoverage,
+  planAssignments,
+  plannedAt,
+  serviceWindow,
+} from "../lib/planMath";
 
 interface Props {
   detail: PlanDetail;
   coverage: Coverage[];
   teams: Team[];
+  operators: Operator[];
 }
 
 const LEGEND: { cls: string; label: string }[] = [
@@ -20,14 +28,16 @@ function pad(h: number) {
   return h < 10 ? `0${h}` : String(h);
 }
 
-export default function CoverageHeatmap({ detail, coverage, teams }: Props) {
+export default function CoverageHeatmap({ detail, coverage, teams, operators }: Props) {
   const planTeams = teams.filter((t) => detail.plan.team_ids.includes(t.id));
   const { h0, h1 } = serviceWindow(planTeams);
   const dates =
     coverage.length > 0
       ? [...new Set(coverage.map((c) => c.date))].sort()
       : datesOf(detail.plan.start_date, detail.plan.end_date);
-  const planned = plannedAt(detail.assignments);
+  const planned = plannedAt(
+    planAssignments(detail.assignments, operators, detail.plan.team_ids),
+  );
   const hours: number[] = [];
   for (let h = h0; h < h1; h++) hours.push(h);
 
