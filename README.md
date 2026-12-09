@@ -1,12 +1,31 @@
 # work_force
 
-A local workforce planning tool. You define teams and operators, record absences and
-load hourly coverage requirements; a solver generates shift plans that respect the hard
-constraints and minimise coverage gaps. You then review and fix the plan by hand, with an
-AI assistant ("Frank") available for questions and for changes you confirm.
+Shift planning for teams that must cover opening hours every day.
 
-It is a personal project, meant for a single planner running it on their own machine.
-The UI is in Italian.
+## What it is for
+
+A contact centre, a help desk or any service with fixed opening hours needs a certain number
+of people at work in every hour of every day. Some of them must also have a specific skill,
+such as speaking English. The people available have different contracts, some belong to more
+than one team, and absences change the picture every week. Building the rota by hand in a
+spreadsheet takes hours, and it often leaves gaps that nobody notices until the day comes.
+
+work_force turns this into a planning problem it can solve:
+
+1. You describe the service: the teams, their opening hours, and how many people (and how
+   many with a given skill) you need in each hour.
+2. You describe the people: their contracts, skills, teams and absences.
+3. A solver builds the shift plan for the period you choose. It never breaks the rules,
+   such as contract hours, rest days, rest between shifts, absences and lunch breaks. Within
+   those rules it covers as much of the demand as possible and shares weekends and evenings
+   fairly.
+4. You see at a glance where coverage is short and why. You fix the plan by hand where you
+   want, and the app checks every change against the same rules.
+
+An AI assistant ("Frank") sits beside the plan. It answers questions such as "why is
+Tuesday 9:00 uncovered?" and proposes changes, which you confirm before they are applied.
+
+The solver proposes and the planner decides.
 
 ## Features
 
