@@ -214,3 +214,29 @@ def test_create_plan_rejects_invalid_rules(client):
     assert res.json()["rules"]["min_rest_hours_between_shifts"] == 8
     assert res.json()["rules"]["weight_week_homogeneity"] == 3  # default riempito
     assert client.post(f"/api/plans/{res.json()['id']}/run").status_code == 200
+
+
+def test_manual_edit_covering_gap_clears_stale_alert(client):
+    # il solver lascia un buco (2 richiesti, 1 operatore); l'utente aggiunge un
+    # secondo operatore a mano e salva: l'alert COVERAGE_GAP non deve restare.
+    team_id, op_id = seed(client)
+    client.post("/api/coverage", json={
+        "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 2})
+    plan = make_plan(client, team_id)
+    res = client.post(f"/api/plans/{plan['id']}/run").json()
+    assert any(a["type"] == "COVERAGE_GAP" and a["hour"] == 9 for a in res["alerts"])
+    bob = client.post("/api/operators", json={
+        "name": "Bob", "daily_hours": 8, "max_days_per_week": 7,
+        "team_ids": [team_id]}).json()["id"]
+    anna = client.get(f"/api/plans/{plan['id']}").json()["assignments"][0]
+    body = [{k: anna[k] for k in ("operator_id", "team_id", "date", "start_hour",
+                                  "end_hour", "break_hour")},
+            {"operator_id": bob, "team_id": team_id, "date": "2026-08-03",
+             "start_hour": 9, "end_hour": 18, "break_hour": 13}]
+
+    val = client.put(f"/api/plans/{plan['id']}/assignments", json=body).json()
+    assert val["gaps"] == []
+
+    alerts = client.get(f"/api/plans/{plan['id']}").json()["plan"]["alerts"]
+    assert not [a for a in alerts if a["type"] == "COVERAGE_GAP" and a["hour"] == 9], alerts
+    assert client.get("/api/plans").json()[0]["alerts"] == alerts

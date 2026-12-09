@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date as Date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -8,8 +8,8 @@ from app.models import Absence, Assignment, CoverageRequirement, Operator, Plan,
 from app.rules import DEFAULT_RULES
 from app.schemas import AssignmentIn, AssignmentOut, CoverageIn, PlanExtendIn, PlanIn, PlanOut
 from app.solver.catalog import generate_catalog
-from app.solver.diagnostics import diagnose_gaps, soft_alerts
-from app.solver.engine import AbsenceData, AssignmentData, CoverageData, OperatorData, solve_plan
+from app.solver.diagnostics import diagnose_gaps, soft_alerts, soft_report_from_assignments
+from app.solver.engine import AbsenceData, AssignmentData, CoverageData, Gap, OperatorData, solve_plan
 from app.solver.validate import validate_assignments
 
 router = APIRouter(prefix="/api/plans", tags=["plans"])
@@ -45,14 +45,29 @@ def db_assignments_as_data(db: Session, plan_id: int) -> list[AssignmentData]:
             for a in db.query(Assignment).filter_by(plan_id=plan_id).all()]
 
 
-def run_validation(db: Session, plan: Plan) -> dict:
+def store_alerts(plan: Plan, gaps, assignments, operators, absences, rules, soft_report) -> None:
+    """Alert salvati sul piano (badge della lista, tab Alert, Frank): buchi di
+    copertura con la diagnosi per operatore, più gli avvisi di qualità."""
+    plan.alerts = (diagnose_gaps(gaps, assignments, operators, absences, rules)
+                   + soft_alerts(assignments, operators, soft_report, rules))
+    plan.soft_report = soft_report
+
+
+def run_validation(db: Session, plan: Plan, refresh_alerts: bool = False) -> dict:
+    """Valida i turni salvati del piano. Con `refresh_alerts` ricalcola anche gli
+    alert del piano sui turni attuali (dopo una modifica manuale)."""
     teams, operators, absences, coverage = load_solver_inputs(db, plan)
     rules = {**DEFAULT_RULES, **plan.rules}
     durations = sorted({o.daily_hours for o in operators}) or rules["shift_durations"]
     catalog = generate_catalog(teams, plan.start_date, plan.end_date, durations)
-    return validate_assignments(db_assignments_as_data(db, plan.id),
-                                operators, absences, coverage, rules, catalog=catalog,
-                                period=(plan.start_date, plan.end_date))
+    assignments = db_assignments_as_data(db, plan.id)
+    result = validate_assignments(assignments, operators, absences, coverage, rules,
+                                  catalog=catalog, period=(plan.start_date, plan.end_date))
+    if refresh_alerts:
+        gaps = [Gap(**{**g, "date": Date.fromisoformat(g["date"])}) for g in result["gaps"]]
+        store_alerts(plan, gaps, assignments, operators, absences, rules,
+                     soft_report_from_assignments(assignments, operators, rules))
+    return result
 
 
 @router.post("", response_model=PlanOut)
@@ -105,9 +120,8 @@ def solve_and_store(db: Session, plan: Plan, pinned=()) -> dict:
         db.add(Assignment(plan_id=plan.id, operator_id=a.operator_id, team_id=a.team_id,
                           date=a.date, start_hour=a.start_hour, end_hour=a.end_hour,
                           break_hour=a.break_hour))
-    plan.alerts = (diagnose_gaps(result.gaps, result.assignments, operators, absences, rules)
-                   + soft_alerts(result.assignments, operators, result.soft_report, rules))
-    plan.soft_report = result.soft_report
+    store_alerts(plan, result.gaps, result.assignments, operators, absences, rules,
+                 result.soft_report)
     plan.status = "solved"
     db.commit()
     return {"status": result.status, "assignments": len(result.assignments),
@@ -170,8 +184,11 @@ def replace_assignments(plan_id: int, data: list[AssignmentIn], db: Session = De
     db.query(Assignment).filter_by(plan_id=plan.id).delete()
     for item in data:
         db.add(Assignment(plan_id=plan.id, **item.model_dump()))
+    db.flush()  # sessione senza autoflush: la validazione deve vedere i turni nuovi
+    # gli alert salvati vanno ricalcolati: un buco coperto a mano non deve restare
+    result = run_validation(db, plan, refresh_alerts=True)
     db.commit()
-    return run_validation(db, plan)
+    return result
 
 
 @router.post("/{plan_id}/validate")
