@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
+from app.rules import PlanRules
 from app.solver.catalog import WEEKDAYS
 
 
@@ -115,6 +116,8 @@ class PlanBase(BaseModel):
 
 
 class PlanIn(PlanBase):
+    rules: PlanRules = Field(default_factory=PlanRules)
+
     @model_validator(mode="after")
     def _check_dates(self):
         if self.end_date < self.start_date:

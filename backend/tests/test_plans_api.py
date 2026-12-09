@@ -196,3 +196,21 @@ def test_list_plans_survives_legacy_plan_with_end_before_start(client):
 
     assert client.get("/api/plans").status_code == 200
     assert client.get(f"/api/plans/{plan['id']}").status_code == 200
+
+
+def test_create_plan_rejects_invalid_rules(client):
+    # regole libere: {"min_rest_hours_between_shifts": null} passava e poi /run faceva 500
+    team_id, _ = seed(client)
+    base = {"name": "R", "team_ids": [team_id], "start_date": "2026-08-03", "end_date": "2026-08-03"}
+    for rules in [{"min_rest_hours_between_shifts": None}, {"min_rest_hours_between_shifts": -1},
+                  {"min_rest_days_per_week": 8}, {"evening_start_hour": 30},
+                  {"solver_timeout_seconds": 0}, {"weight_shortfall": "molto"},
+                  {"shift_durations": []}, {"min_rest_hour_between_shifts": 8}]:
+        assert client.post("/api/plans", json={**base, "rules": rules}).status_code == 422, rules
+    assert client.get("/api/plans").json() == []
+
+    res = client.post("/api/plans", json={**base, "rules": {"min_rest_hours_between_shifts": 8}})
+    assert res.status_code == 200
+    assert res.json()["rules"]["min_rest_hours_between_shifts"] == 8
+    assert res.json()["rules"]["weight_week_homogeneity"] == 3  # default riempito
+    assert client.post(f"/api/plans/{res.json()['id']}/run").status_code == 200

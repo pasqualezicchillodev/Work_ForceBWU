@@ -58,7 +58,7 @@ def run_validation(db: Session, plan: Plan) -> dict:
 @router.post("", response_model=PlanOut)
 def create_plan(data: PlanIn, db: Session = Depends(get_db)):
     plan = Plan(name=data.name, team_ids=data.team_ids, start_date=data.start_date,
-                end_date=data.end_date, rules={**DEFAULT_RULES, **data.rules})
+                end_date=data.end_date, rules=data.rules.model_dump())
     db.add(plan)
     db.commit()
     db.refresh(plan)
