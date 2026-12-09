@@ -215,7 +215,7 @@ export default function ChatPanel({
       }
     >
       <div className="min-w-0">
-        <div className="font-semibold">Frank</div>
+        <div className="font-semibold">R2D2</div>
         <div className="text-xs text-brand-100">Dati, turni e alert</div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
@@ -227,7 +227,7 @@ export default function ChatPanel({
         >
           <Icon name={mode === "docked" ? "popout" : "dock"} size={16} />
         </HeaderButton>
-        <HeaderButton label="Nascondi Frank" onClick={() => setOpen(false)}>
+        <HeaderButton label="Nascondi R2D2" onClick={() => setOpen(false)}>
           <Icon name="close" size={16} />
         </HeaderButton>
       </div>
@@ -240,7 +240,7 @@ export default function ChatPanel({
       <div className="flex-1 space-y-2 overflow-y-auto p-3 text-sm">
         {messages.length === 0 && (
           <p className="text-xs text-neutral-400">
-            Ciao, sono Frank. Chiedimi di inserire dati, generare turni o spiegare gli alert.
+            Ciao, sono R2D2. Chiedimi di inserire dati, generare turni o spiegare gli alert.
           </p>
         )}
         {messages.map((m, i) => (
@@ -331,7 +331,7 @@ export default function ChatPanel({
     return (
       <div
         role="dialog"
-        aria-label="Frank, l'assistente"
+        aria-label="R2D2, l'assistente"
         className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-surface shadow-elevated"
         style={{ left: f.x, top: f.y, width: f.w, height: f.h }}
       >
@@ -362,7 +362,7 @@ export default function ChatPanel({
     setLayout((l) => ({ ...l, width: clamp(w, DOCK_MIN, dockMax()) }));
   return (
     <aside
-      aria-label="Frank, l'assistente"
+      aria-label="R2D2, l'assistente"
       className="relative flex shrink-0 flex-col border-l border-neutral-200 bg-surface"
       style={{ width }}
     >
@@ -370,7 +370,7 @@ export default function ChatPanel({
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="Larghezza del pannello di Frank"
+        aria-label="Larghezza del pannello di R2D2"
         aria-valuenow={width}
         aria-valuemin={DOCK_MIN}
         aria-valuemax={dockMax()}

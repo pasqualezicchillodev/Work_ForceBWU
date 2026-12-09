@@ -1,6 +1,8 @@
-# work_force
+# Work_ForceBWU
 
 Shift planning for teams that must cover opening hours every day.
+
+May the Work_Force Be With You.
 
 ## What it is for
 
@@ -10,7 +12,7 @@ such as speaking English. The people available have different contracts, some be
 than one team, and absences change the picture every week. Building the rota by hand in a
 spreadsheet takes hours, and it often leaves gaps that nobody notices until the day comes.
 
-work_force turns this into a planning problem it can solve:
+Work_ForceBWU turns this into a planning problem it can solve:
 
 1. You describe the service: the teams, their opening hours, and how many people (and how
    many with a given skill) you need in each hour.
@@ -22,7 +24,7 @@ work_force turns this into a planning problem it can solve:
 4. You see at a glance where coverage is short and why. You fix the plan by hand where you
    want, and the app checks every change against the same rules.
 
-An AI assistant ("Frank") sits beside the plan. It answers questions such as "why is
+An AI assistant ("R2D2") sits beside the plan. It answers questions such as "why is
 Tuesday 9:00 uncovered?" and proposes changes, which you confirm before they are applied.
 
 The solver proposes and the planner decides.
@@ -48,6 +50,9 @@ The solver proposes and the planner decides.
 
 - Backend: Python 3.12, FastAPI, SQLAlchemy 2, Alembic, SQLite, OR-Tools.
 - Frontend: React 18, TypeScript, Vite, Tailwind CSS.
+
+The repository has two parts: `backend/` is the Python API and `frontend/` is the web UI.
+Node and `npm` are used only in `frontend/`.
 
 ## Getting started
 
@@ -155,5 +160,11 @@ PRODUCT.md           product and design principles
 - Data lives in `backend/workforce.db`, a SQLite file that is not committed.
 - The assistant's API key is stored in plain text in that database. It is never sent back to
   the browser.
-- Branches: work goes into `develop` through pull requests. `main` receives `develop` after
-  review.
+
+## Contributing
+
+- Work goes into `develop` through pull requests. `main` receives `develop` after review.
+- Every change to application code comes with a test that fails without it. Run both test
+  suites before opening a pull request.
+- If a change makes this README wrong or incomplete (a feature, a command, a file format, an
+  AI provider), update the README in the same pull request.
