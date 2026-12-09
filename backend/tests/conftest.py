@@ -26,6 +26,7 @@ def client():
             db.close()
 
     app.dependency_overrides[get_db] = override
-    with TestClient(app) as c:
+    # Host ammesso dal TrustedHostMiddleware (quello di default, testserver, no)
+    with TestClient(app, base_url="http://localhost") as c:
         yield c
     app.dependency_overrides.clear()
