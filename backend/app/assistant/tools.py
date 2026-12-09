@@ -1,7 +1,5 @@
-from datetime import date as Date
-
 from app.models import Absence, Operator, Plan, Team
-from app.schemas import (AbsenceOut, CoverageIn, OperatorIn, OperatorOut, TeamOut)
+from app.schemas import (AbsenceIn, AbsenceOut, CoverageIn, OperatorIn, OperatorOut, TeamOut)
 
 
 def _obj(props: dict, required: list[str] | None = None) -> dict:
@@ -126,11 +124,9 @@ def execute_write(name: str, args: dict, db) -> dict:
         db.refresh(op)
         return {"created": OperatorOut.model_validate(op).model_dump()}
     if name == "create_absence":
-        a = Absence(operator_id=args["operator_id"], type=args["type"],
-                    start_date=Date.fromisoformat(args["start_date"]),
-                    end_date=Date.fromisoformat(args["end_date"]))
-        db.add(a)
-        db.commit()
+        # la stessa route REST: AbsenceIn (date in ordine) e check_operator
+        from app.routers.absences import create_absence
+        create_absence(AbsenceIn(**args), db)
         return {"created": "absence"}
     if name == "set_coverage":
         if not db.get(Team, args["team_id"]):

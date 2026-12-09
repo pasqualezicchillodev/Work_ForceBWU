@@ -113,6 +113,40 @@ def test_set_coverage_nonexistent_team(client, monkeypatch):
     assert client.post(f"/api/assistant/actions/{action_id}/confirm").status_code == 409
 
 
+def test_create_absence_via_assistant_is_validated(client, monkeypatch):
+    # Un'assenza creata dall'assistente passa per la stessa validazione della route
+    # REST: date invertite o operatore inesistente non devono finire nel DB, perché
+    # poi GET /api/absences risponderebbe 500 per sempre (AbsenceOut le rifiuta).
+    configure(client)
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [
+            {"id": "t1", "name": "create_absence", "input": {
+                "operator_id": 999, "type": "boh",
+                "start_date": "2027-02-10", "end_date": "2027-02-01"}},
+            {"id": "t2", "name": "create_absence", "input": {
+                "operator_id": 999, "type": "vacation",
+                "start_date": "2027-02-01", "end_date": "2027-02-10"}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "metti ferie"}]}).json()
+    bad_dates, no_operator = (a["id"] for a in res["pending_actions"])
+
+    confirmed = client.post(f"/api/assistant/actions/{bad_dates}/confirm")
+    assert confirmed.status_code == 400
+    assert "end_date" in confirmed.json()["detail"]
+    again = client.post(f"/api/assistant/actions/{bad_dates}/confirm")
+    assert again.status_code == 409 and "failed" in again.json()["detail"]
+
+    confirmed = client.post(f"/api/assistant/actions/{no_operator}/confirm")
+    assert confirmed.status_code == 404
+    assert confirmed.json()["detail"] == "Operatore non trovato"
+
+    absences = client.get("/api/absences")
+    assert absences.status_code == 200
+    assert absences.json() == []
+
+
 def test_confirm_unknown_tool_fails_loudly(client, monkeypatch):
     # is_write() filtra sui nomi in TOOLS, quindi il chat-loop non crea mai una
     # pending_action per un tool_name non riconosciuto. Il caso da coprire è una
