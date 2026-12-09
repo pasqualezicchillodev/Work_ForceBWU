@@ -18,6 +18,8 @@ class AssistantSettings(BaseModel):
     api_key: str = ""
     base_url: str = ""
     model: str = ""
+    # api_key vuota tiene la chiave salvata: per toglierla serve questa richiesta esplicita
+    clear_key: bool = False
 
 
 def _public(value: dict) -> dict:
@@ -39,8 +41,10 @@ def get_assistant_settings(db: Session = Depends(get_db)):
 @router.put("/assistant")
 def put_assistant_settings(data: AssistantSettings, db: Session = Depends(get_db)):
     s = db.get(Setting, "assistant")
-    value = data.model_dump()
-    if not value["api_key"] and s:
+    value = data.model_dump(exclude={"clear_key"})
+    if data.clear_key:
+        value["api_key"] = ""
+    elif not value["api_key"] and s:
         # Il client non riceve la chiave salvata: un campo vuoto vuol dire "lasciala com'è".
         value["api_key"] = s.value.get("api_key", "")
     if s:

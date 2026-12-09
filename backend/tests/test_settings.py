@@ -88,3 +88,19 @@ def test_openai_path_returns_thought_signature_to_gemini(monkeypatch):
                {"role": "tool", "tool_call_id": "c1", "content": "[]"}]
     asyncio.run(providers.chat(settings, history, []))
     assert sent[1][2]["tool_calls"][0]["extra_content"] == sig
+
+
+def test_settings_clear_key_removes_saved_key(client):
+    # il campo vuoto tiene la chiave: per toglierla (compromessa, o per non usare più
+    # Frank) serve una richiesta esplicita
+    body = {"provider": "anthropic", "api_key": "sk-secret-1234", "base_url": "", "model": ""}
+    client.put("/api/settings/assistant", json=body)
+
+    res = client.put("/api/settings/assistant", json={**body, "api_key": "", "clear_key": True})
+    assert res.status_code == 200
+    assert res.json()["has_key"] is False and res.json()["api_key_hint"] == ""
+    assert client.get("/api/settings/assistant").json()["has_key"] is False
+
+    res = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "ciao"}]})
+    assert res.status_code == 400
+    assert res.json()["detail"].startswith("Assistente non configurato")
