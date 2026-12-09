@@ -159,3 +159,12 @@ def test_validate_reports_contract_days_after_manual_removal(client):
     v = [x for x in res["violations"] if x["code"] == "contract_days"]
     assert v and v[0]["severity"] == "error"
     assert v[0]["detail"] == "0 giorni < 1 da contratto"
+
+
+def test_deleted_plan_id_not_reused(client):
+    # un'azione in attesa dell'assistente (run_plan/extend_plan) punta a un plan_id:
+    # se l'id venisse riusato, confermarla agirebbe sul piano nuovo.
+    team_id, _ = seed(client)
+    old = make_plan(client, team_id)["id"]
+    assert client.delete(f"/api/plans/{old}").status_code == 204
+    assert make_plan(client, team_id)["id"] != old

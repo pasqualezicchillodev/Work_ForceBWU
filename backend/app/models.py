@@ -8,6 +8,11 @@ from app.db import Base
 
 class Team(Base):
     __tablename__ = "teams"
+    # AUTOINCREMENT (anche su operators e plans): senza, SQLite riassegna l'id più alto
+    # cancellato e un riferimento rimasto al vecchio record (un'azione in attesa
+    # dell'assistente, una pagina aperta) finirebbe sul nuovo. I dati collegati si
+    # tolgono comunque alla cancellazione: vedi delete_team e delete_operator.
+    __table_args__ = {"sqlite_autoincrement": True}
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String, unique=True)
     service_hours: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -15,6 +20,7 @@ class Team(Base):
 
 class Operator(Base):
     __tablename__ = "operators"
+    __table_args__ = {"sqlite_autoincrement": True}
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
     daily_hours: Mapped[int] = mapped_column(default=8)
@@ -49,6 +55,7 @@ class CoverageRequirement(Base):
 
 class Plan(Base):
     __tablename__ = "plans"
+    __table_args__ = {"sqlite_autoincrement": True}
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
     team_ids: Mapped[list] = mapped_column(JSON, default=list)

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Operator, Team
+from app.models import Absence, Assignment, Operator, Team
 from app.schemas import OperatorIn, OperatorOut, TeamAssignIn
 
 router = APIRouter(prefix="/api/operators", tags=["operators"])
@@ -61,7 +61,13 @@ def update_operator(operator_id: int, data: OperatorIn, db: Session = Depends(ge
 
 @router.delete("/{operator_id}", status_code=204)
 def delete_operator(operator_id: int, db: Session = Depends(get_db)):
-    db.delete(get_or_404(db, operator_id))
+    op = get_or_404(db, operator_id)
+    # SQLite qui non applica le foreign key: assenze e turni vanno tolti a mano, sennò
+    # restano orfani. I turni spariscono anche dai piani passati: senza l'operatore il
+    # piano non saprebbe a chi mostrarli e la validazione li segnalerebbe come errore.
+    db.query(Absence).filter_by(operator_id=op.id).delete()
+    db.query(Assignment).filter_by(operator_id=op.id).delete()
+    db.delete(op)
     db.commit()
 
 

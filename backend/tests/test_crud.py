@@ -82,3 +82,45 @@ def test_assign_team_batch_is_all_or_nothing(client):
     assert client.get("/api/operators").json()[0]["team_ids"] == []
     assert client.post("/api/operators/assign-team", json={"operator_ids": [a], "team_id": 9999}).status_code == 404
     assert client.post("/api/operators/assign-team", json={"operator_ids": [], "team_id": t}).status_code == 422
+
+
+def test_deleted_operator_data_not_inherited_by_new_operator(client):
+    # SQLite senza AUTOINCREMENT riusa l'id più alto cancellato: il nuovo operatore
+    # ereditava assenze e turni del vecchio.
+    team = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    client.post("/api/operators", json={"name": "Anna", "team_ids": [team]})
+    old = client.post("/api/operators", json={"name": "Bruno", "team_ids": [team]}).json()["id"]
+    client.post("/api/absences", json={"operator_id": old, "type": "vacation",
+                                       "start_date": "2027-01-04", "end_date": "2027-01-08"})
+    plan = client.post("/api/plans", json={"name": "Gen", "team_ids": [team],
+                                           "start_date": "2027-01-04", "end_date": "2027-01-15"}).json()["id"]
+    client.put(f"/api/plans/{plan}/assignments", json=[{
+        "operator_id": old, "team_id": team, "date": "2027-01-11", "start_hour": 9, "end_hour": 17}])
+
+    assert client.delete(f"/api/operators/{old}").status_code == 204
+    new = client.post("/api/operators", json={"name": "New", "team_ids": [team]}).json()["id"]
+
+    assert new != old
+    assert client.get("/api/absences").json() == []
+    assert client.get(f"/api/plans/{plan}").json()["assignments"] == []
+
+
+def test_deleted_team_data_not_inherited_by_new_team(client):
+    keep = client.post("/api/teams", json={"name": "A"}).json()["id"]
+    old = client.post("/api/teams", json={"name": "B"}).json()["id"]
+    client.post("/api/coverage", json={"team_id": old, "date": "2027-01-04", "hour": 9, "required": 2})
+    op = client.post("/api/operators", json={"name": "Anna", "team_ids": [keep, old]}).json()["id"]
+    plan = client.post("/api/plans", json={"name": "Gen", "team_ids": [keep, old],
+                                           "start_date": "2027-01-04", "end_date": "2027-01-08"}).json()["id"]
+    client.put(f"/api/plans/{plan}/assignments", json=[{
+        "operator_id": op, "team_id": old, "date": "2027-01-04", "start_hour": 9, "end_hour": 17}])
+
+    assert client.delete(f"/api/teams/{old}").status_code == 204
+    new = client.post("/api/teams", json={"name": "Nuovo"}).json()["id"]
+
+    assert new != old
+    assert client.get("/api/coverage").json() == []
+    assert client.get("/api/operators").json()[0]["team_ids"] == [keep]
+    detail = client.get(f"/api/plans/{plan}").json()
+    assert detail["plan"]["team_ids"] == [keep]
+    assert detail["assignments"] == []
