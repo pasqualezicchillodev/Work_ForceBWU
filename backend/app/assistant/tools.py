@@ -81,7 +81,9 @@ TOOLS = [
     {"name": "extend_plan",
      "description": ("Aggiunge una o più settimane a un piano esistente: estende il "
                       "periodo, ricopia la copertura dell'ultima settimana sulle nuove "
-                      "date e rigenera i turni tenendo fissi quelli già presenti."),
+                      "date e rigenera i turni tenendo fissi quelli già presenti. I turni "
+                      "non più compatibili (ore da contratto, team o assenze cambiati) "
+                      "vengono cancellati ed elencati nel risultato, in `dropped`."),
      "parameters": _obj({"plan_id": {"type": "integer"},
                          "weeks": {"type": "integer", "description": "default 1"}},
                         ["plan_id"]), "write": True},

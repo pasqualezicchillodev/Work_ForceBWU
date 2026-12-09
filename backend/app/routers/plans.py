@@ -123,10 +123,17 @@ def solve_and_store(db: Session, plan: Plan, pinned=()) -> dict:
     store_alerts(plan, result.gaps, result.assignments, operators, absences, rules,
                  result.soft_report)
     plan.status = "solved"
+    # turni da tenere fissi che il solver non ha potuto agganciare (ore da contratto,
+    # team o assenze cambiati): sono stati cancellati e l'utente deve sapere quali
+    dropped = [{"operator_id": a.operator_id,
+                "name": op.name if (op := db.get(Operator, a.operator_id)) else None,
+                "team_id": a.team_id, "date": a.date.isoformat(),
+                "start_hour": a.start_hour, "end_hour": a.end_hour, "break_hour": a.break_hour}
+               for a in result.unpinned]
     db.commit()
     return {"status": result.status, "assignments": len(result.assignments),
             "alerts": plan.alerts, "soft_report": plan.soft_report,
-            "unpinned": len(result.unpinned)}
+            "unpinned": len(result.unpinned), "dropped": dropped}
 
 
 @router.post("/{plan_id}/run")

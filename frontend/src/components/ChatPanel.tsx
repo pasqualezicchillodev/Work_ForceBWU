@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { api } from "../api/client";
+import { actionDoneMessage } from "../lib/actionResult";
 import { Alert, Button, Icon, Input } from "./ui";
 
 interface Msg { role: "user" | "assistant"; content: string }
@@ -195,16 +196,17 @@ export default function ChatPanel({
     if (resolving !== null) return;
     setResolving(action.id);
     try {
-      await api(`/assistant/actions/${action.id}/${ok ? "confirm" : "reject"}`, {
-        method: "POST",
-      });
+      const res = await api<{ result?: unknown }>(
+        `/assistant/actions/${action.id}/${ok ? "confirm" : "reject"}`,
+        { method: "POST" },
+      );
       setPending((p) => p.filter((a) => a.id !== action.id));
       const label = ACTION_LABELS[action.tool_name] ?? action.tool_name;
       setMessages((m) => [
         ...m,
         {
           role: "assistant",
-          content: ok ? `✅ Eseguito: ${label}` : `❌ Annullato: ${label}`,
+          content: ok ? actionDoneMessage(label, res.result) : `❌ Annullato: ${label}`,
         },
       ]);
     } catch (e) {
