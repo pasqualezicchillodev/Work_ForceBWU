@@ -113,6 +113,47 @@ def test_set_coverage_nonexistent_team(client, monkeypatch):
     assert client.post(f"/api/assistant/actions/{action_id}/confirm").status_code == 409
 
 
+def test_write_tool_missing_required_field_is_400(client, monkeypatch):
+    # Un payload a cui manca un campo obbligatorio è un payload non valido (400),
+    # non un errore interno generico (500 da KeyError).
+    configure(client)
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [
+            {"id": "t1", "name": "set_coverage", "input": {
+                "date": "2026-08-03", "hour": 9, "required": 2}},
+            {"id": "t2", "name": "run_plan", "input": {}}]},
+        {"text": "In attesa di conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "fai"}]}).json()
+    no_team, no_plan = (a["id"] for a in res["pending_actions"])
+    for action_id, field in ((no_team, "team_id"), (no_plan, "plan_id")):
+        confirmed = client.post(f"/api/assistant/actions/{action_id}/confirm")
+        assert confirmed.status_code == 400
+        assert field in confirmed.json()["detail"]
+        assert client.post(f"/api/assistant/actions/{action_id}/confirm").status_code == 409
+
+
+def test_read_tool_missing_required_field_answers_error(client, monkeypatch):
+    # Un tool di lettura senza un campo obbligatorio non deve far cadere la chat:
+    # il modello riceve un errore leggibile e può correggersi.
+    configure(client)
+    captured = {}
+
+    async def fake_chat(settings, messages, tools):
+        tool_msgs = [m for m in messages if m.get("role") == "tool"]
+        if not tool_msgs:
+            return {"text": None, "tool_calls": [{"id": "t1", "name": "get_plan_alerts", "input": {}}]}
+        captured["content"] = tool_msgs[-1]["content"]
+        return {"text": "Mi serve l'id del piano.", "tool_calls": []}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+    res = client.post("/api/assistant/chat",
+                      json={"messages": [{"role": "user", "content": "alert?"}]})
+    assert res.status_code == 200
+    assert "plan_id" in captured["content"]
+
+
 def test_create_absence_via_assistant_is_validated(client, monkeypatch):
     # Un'assenza creata dall'assistente passa per la stessa validazione della route
     # REST: date invertite o operatore inesistente non devono finire nel DB, perché

@@ -88,13 +88,23 @@ TOOLS = [
 ]
 
 _WRITE = {t["name"] for t in TOOLS if t["write"]}
+_REQUIRED = {t["name"]: t["parameters"]["required"] for t in TOOLS}
 
 
 def is_write(name: str) -> bool:
     return name in _WRITE
 
 
+def _missing(name: str, args: dict) -> str | None:
+    """Campi obbligatori del tool assenti dal payload: senza questo controllo un
+    args["..."] mancante diventa un KeyError, cioè un 500 generico."""
+    missing = [k for k in _REQUIRED.get(name, []) if k not in args]
+    return f"Payload azione non valido: manca {', '.join(missing)}" if missing else None
+
+
 def execute_read(name: str, args: dict, db):
+    if error := _missing(name, args):
+        return {"error": error}
     if name == "list_teams":
         return [TeamOut.model_validate(t).model_dump() for t in db.query(Team).all()]
     if name == "list_operators":
@@ -117,6 +127,8 @@ class ToolError(Exception):
 
 
 def execute_write(name: str, args: dict, db) -> dict:
+    if error := _missing(name, args):
+        raise ToolError(error)
     if name == "create_operator":
         op = Operator(**OperatorIn(**args).model_dump())
         db.add(op)
@@ -129,10 +141,11 @@ def execute_write(name: str, args: dict, db) -> dict:
         create_absence(AbsenceIn(**args), db)
         return {"created": "absence"}
     if name == "set_coverage":
-        if not db.get(Team, args["team_id"]):
+        data = CoverageIn(**args)
+        if not db.get(Team, data.team_id):
             raise ToolError("team inesistente")
         from app.routers.coverage import upsert
-        upsert(db, CoverageIn(**args))
+        upsert(db, data)
         db.commit()
         return {"updated": "coverage"}
     if name == "run_plan":
