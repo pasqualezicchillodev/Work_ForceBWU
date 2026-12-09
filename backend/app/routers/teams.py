@@ -20,7 +20,10 @@ def get_or_404(db: Session, team_id: int) -> Team:
 def check_teams_exist(db: Session, team_ids) -> None:
     """I team_ids di operatori e piani: un id inesistente è proprio il riferimento
     orfano che delete_team toglie, non deve rientrare da una creazione o modifica."""
-    found = {tid for (tid,) in db.query(Team.id).filter(Team.id.in_(team_ids))}
+    # fuori dagli interi di SQLite la query alza OverflowError: quegli id non possono
+    # esistere, restano fra i mancanti senza andare nella query
+    valid = [tid for tid in team_ids if 0 < tid < 2**63]
+    found = {tid for (tid,) in db.query(Team.id).filter(Team.id.in_(valid))}
     missing = set(team_ids) - found
     if missing:
         raise HTTPException(404, f"Team non trovati: {sorted(missing)}")

@@ -267,3 +267,20 @@ def test_operator_and_plan_reject_unknown_team_ids(client):
                                           "start_date": "2026-08-03", "end_date": "2026-08-03"})
     assert res.status_code == 404
     assert client.get("/api/plans").json() == []
+
+
+def test_operator_and_plan_with_team_id_beyond_sqlite_integers_return_404(client):
+    # un id oltre 2**63 fa alzare a sqlite3 un OverflowError: l'id non può esistere,
+    # va trattato come team mancante e non diventare un 500
+    huge = 10**30
+    res = client.post("/api/operators", json={"name": "X", "team_ids": [huge]})
+    assert res.status_code == 404, res.text
+    assert res.json()["detail"] == f"Team non trovati: [{huge}]"
+
+    op = client.post("/api/operators", json={"name": "X"}).json()["id"]
+    assert client.put(f"/api/operators/{op}", json={"name": "X", "team_ids": [huge]}).status_code == 404
+
+    res = client.post("/api/plans", json={"name": "P", "team_ids": [huge, -(2**63) - 1],
+                                          "start_date": "2026-08-03", "end_date": "2026-08-03"})
+    assert res.status_code == 404, res.text
+    assert client.get("/api/plans").json() == []
