@@ -92,7 +92,7 @@ def test_openai_path_returns_thought_signature_to_gemini(monkeypatch):
 
 def test_settings_clear_key_removes_saved_key(client):
     # il campo vuoto tiene la chiave: per toglierla (compromessa, o per non usare più
-    # Frank) serve una richiesta esplicita
+    # R2D2) serve una richiesta esplicita
     body = {"provider": "anthropic", "api_key": "sk-secret-1234", "base_url": "", "model": ""}
     client.put("/api/settings/assistant", json=body)
 

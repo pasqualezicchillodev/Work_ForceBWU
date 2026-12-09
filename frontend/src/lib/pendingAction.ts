@@ -1,4 +1,4 @@
-/** Azione di Frank in attesa di conferma, come la restituisce /assistant/chat. */
+/** Azione di R2D2 in attesa di conferma, come la restituisce /assistant/chat. */
 export interface PendingAction {
   id: number;
   tool_name: string;

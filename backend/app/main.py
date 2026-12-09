@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
-app = FastAPI(title="Workforce Planning")
+app = FastAPI(title="Work_ForceBWU")
 
 from app.routers import absences, assistant, coverage, operators, plans, settings, teams
 

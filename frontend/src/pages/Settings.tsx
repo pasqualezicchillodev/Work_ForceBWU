@@ -137,7 +137,7 @@ export default function Settings() {
       <div>
         <h1 className="text-xl font-semibold text-neutral-900">Impostazioni</h1>
         <p className="mt-0.5 text-sm text-neutral-500">
-          Provider e credenziali di Frank, l&apos;assistente AI
+          Provider e credenziali di R2D2, l&apos;assistente AI
         </p>
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
@@ -177,7 +177,7 @@ export default function Settings() {
             <p className="mt-1 text-[11px] text-neutral-500">
               Salvata in chiaro nel database locale dell&apos;app e mai rimandata al
               browser. Lascia vuoto per tenere quella già salvata; con
-              &laquo;Rimuovi chiave&raquo; la cancelli e Frank smette di funzionare.
+              &laquo;Rimuovi chiave&raquo; la cancelli e R2D2 smette di funzionare.
             </p>
           </label>
           <label className="block text-sm text-neutral-700">

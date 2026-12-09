@@ -192,7 +192,7 @@ def _solved_plan_without_gaps(client, team_ids):
 
 def test_delete_operator_refreshes_alerts_of_solved_plans(client):
     # la cancellazione toglie i turni dell'operatore: il buco che lasciano deve
-    # comparire negli alert salvati (badge, tab Alert, Frank), non solo in /validate
+    # comparire negli alert salvati (badge, tab Alert, R2D2), non solo in /validate
     team = client.post("/api/teams", json={"name": "T", "service_hours": {"mon": [9, 18]}}).json()["id"]
     anna = client.post("/api/operators", json={"name": "Anna", "daily_hours": 8,
                                                "max_days_per_week": 7, "team_ids": [team]}).json()["id"]
