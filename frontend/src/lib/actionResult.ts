@@ -11,7 +11,7 @@ export interface DroppedShift {
   break_hour?: number | null;
 }
 
-/** Messaggio in chat dopo la conferma di un'azione di Frank: se l'azione ha
+/** Messaggio in chat dopo la conferma di un'azione di R2D2: se l'azione ha
  * cancellato turni già presenti (estensione del piano), li elenca. */
 export function actionDoneMessage(label: string, result: unknown): string {
   const lines = [`✅ Eseguito: ${label}`];

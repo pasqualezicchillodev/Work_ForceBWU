@@ -67,7 +67,7 @@ export default function App() {
             }`}
         >
           <Icon name="chat" size={15} />
-          Frank
+          R2D2
         </button>
         <button
           type="button"

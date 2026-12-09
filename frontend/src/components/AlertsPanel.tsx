@@ -92,7 +92,7 @@ export default function AlertsPanel({ alerts, dayMiss = [], onExplain }: Props) 
                   onClick={() => onExplain(a)}
                 >
                   <Icon name="chat" size={12} />
-                  Spiega con Frank
+                  Spiega con R2D2
                 </button>
               )}
             </div>
