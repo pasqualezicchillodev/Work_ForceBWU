@@ -6,19 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
-### Security
-
-- Minimum Node.js raised to releases with the Node2Shell fix (CVE-2026-111497):
-  22.23.4, 24.22.1 or 26.12.1. `npm` warns on older versions.
-
-### Changed
-
-- Frontend tooling upgraded to Vite 7, Vitest 5 and React Router 7; `npm audit` reports no
-  vulnerabilities.
-
-## [0.1.0] - 2026-12-09
-
-First public release.
+Everything below will become the first public release, 0.1.0. When the release is cut, this
+heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes above it.
 
 ### Added
 
@@ -34,5 +23,11 @@ First public release.
 - AI assistant (Anthropic, OpenAI-compatible or Google Gemini, with your own API key) that
   reads the data and proposes changes you confirm.
 
-[Unreleased]: https://github.com/pasqualezicchillodev/Work_ForceBWU/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/pasqualezicchillodev/Work_ForceBWU/releases/tag/v0.1.0
+### Security
+
+- Requires a Node.js release with the Node2Shell fix (CVE-2026-111497): 22.23.4, 24.22.1
+  or 26.12.1. `npm` warns on older versions.
+- Frontend tooling on Vite 7, Vitest 5 and React Router 7; `npm audit` reports no
+  vulnerabilities.
+
+[Unreleased]: https://github.com/pasqualezicchillodev/Work_ForceBWU/commits/develop
