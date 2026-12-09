@@ -59,7 +59,12 @@ Node and `npm` are used only in `frontend/`.
 
 ## Getting started
 
-You need Python 3.12 or newer and Node.js 22.12 or newer. Download the source code of the
+You need Python 3.12 or newer and a Node.js release that includes the fix for Node2Shell
+(CVE-2026-111497, a critical flaw in Node's Brotli decoder disclosed on 21 October 2026):
+22.23.4 or newer on Node 22, 24.22.1 or newer on Node 24, 26.12.1 or newer on Node 26. Node 20
+and older are not supported and get no fix. Check yours with `node --version`.
+
+Download the source code of the
 [latest release](https://github.com/pasqualezicchillodev/Work_ForceBWU/releases/latest), or
 clone the repository:
 

@@ -6,6 +6,16 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Minimum Node.js raised to releases with the Node2Shell fix (CVE-2026-111497):
+  22.23.4, 24.22.1 or 26.12.1. `npm` warns on older versions.
+
+### Changed
+
+- Frontend tooling upgraded to Vite 7, Vitest 5 and React Router 7; `npm audit` reports no
+  vulnerabilities.
+
 ## [0.1.0] - 2026-12-09
 
 First public release.
