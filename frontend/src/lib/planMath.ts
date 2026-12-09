@@ -1,4 +1,4 @@
-import type { Assignment, Coverage, Operator, Team } from "../api/client";
+import type { Assignment, Coverage, Operator, PlanAlert, Team } from "../api/client";
 
 export function datesOf(start: string, end: string): string[] {
   const out: string[] = [];
@@ -242,4 +242,16 @@ export function isClosedDay(team: Team | undefined, iso: string): boolean {
   if (!team) return false;
   const key = DOW_KEYS[dowIndex(iso)];
   return team.service_hours[key] == null;
+}
+
+/**
+ * Avvisi soft del piano (KPI "soft"). soft_report ha sempre tutte le misure, anche a 0:
+ * contano solo quelle sopra 0, e solo per i piani vecchi senza avvisi soft salvati.
+ */
+export function softCount(
+  alerts: PlanAlert[],
+  softReport: Record<string, number> | null | undefined,
+): number {
+  const softs = alerts.filter((a) => a.type === "SOFT_VIOLATION").length;
+  return softs || Object.values(softReport ?? {}).filter((v) => v > 0).length;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Assignment, Team } from "../api/client";
+import type { Assignment, PlanAlert, Team } from "../api/client";
 import {
   datesOf,
   dayStats,
@@ -8,6 +8,7 @@ import {
   serviceWindow,
   shiftGeometry,
   skilledAt,
+  softCount,
   weekBands,
 } from "./planMath";
 
@@ -190,5 +191,26 @@ describe("dayStats con più team e skill per riga", () => {
       dayStats(["2026-06-08"], coverage, plannedAt(spanish), skilledAt(spanish, operators))[0]
         .gapCells,
     ).toBe(0);
+  });
+});
+
+describe("softCount", () => {
+  const softReport = { weekend_spread: 0, evening_spread: 0, week_homogeneity_excess: 0 };
+
+  it("nessun avviso soft e soft_report tutto a 0 → 0", () => {
+    expect(softCount([], softReport)).toBe(0);
+  });
+
+  it("conta gli avvisi soft, non i buchi", () => {
+    const alerts: PlanAlert[] = [
+      { type: "SOFT_VIOLATION", kind: "weekend_fairness", spread: 2 },
+      { type: "COVERAGE_GAP", team_id: 1, date: "2026-08-03", hour: 9, missing: 1,
+        missing_skill: 0, skill: "english", reasons: [] },
+    ];
+    expect(softCount(alerts, { ...softReport, weekend_spread: 2 })).toBe(1);
+  });
+
+  it("piano vecchio senza avvisi soft salvati: le misure sopra 0 del soft_report", () => {
+    expect(softCount([], { ...softReport, evening_spread: 3, week_homogeneity_excess: 1 })).toBe(2);
   });
 });

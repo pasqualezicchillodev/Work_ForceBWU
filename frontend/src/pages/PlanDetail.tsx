@@ -21,6 +21,7 @@ import {
   dayStats,
   plannedAt,
   skilledAt,
+  softCount,
 } from "../lib/planMath";
 
 export default function PlanDetailPage() {
@@ -138,7 +139,7 @@ export default function PlanDetailPage() {
       missingHours: totMiss,
       dates,
       dayMiss: stats.map((d) => d.missing),
-      softCount: softs.length || Object.keys(detail.plan.soft_report ?? {}).length,
+      softCount: softCount(detail.plan.alerts, detail.plan.soft_report),
       softKinds,
       hours,
       turni: detail.assignments.length,
