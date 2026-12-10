@@ -1,3 +1,4 @@
+from app.i18n import t
 from app.models import Absence, Operator, Plan, Team
 from app.schemas import (AbsenceIn, AbsenceOut, CoverageIn, OperatorIn, OperatorOut, TeamOut)
 
@@ -101,7 +102,7 @@ def _missing(name: str, args: dict) -> str | None:
     """Campi obbligatori del tool assenti dal payload: senza questo controllo un
     args["..."] mancante diventa un KeyError, cioè un 500 generico."""
     missing = [k for k in _REQUIRED.get(name, []) if k not in args]
-    return f"Payload azione non valido: manca {', '.join(missing)}" if missing else None
+    return t("action_payload_missing", fields=", ".join(missing)) if missing else None
 
 
 def execute_read(name: str, args: dict, db):
@@ -120,7 +121,7 @@ def execute_read(name: str, args: dict, db):
     if name == "get_plan_alerts":
         plan = db.get(Plan, args["plan_id"])
         return sanitize_alerts(plan.alerts) if plan else {"error": "piano non trovato"}
-    return {"error": f"tool sconosciuto: {name}"}
+    return {"error": t("tool_unknown", name=name)}
 
 
 _ID_FIELDS = {"operator_id": Operator, "operator_ids": Operator,
@@ -162,7 +163,7 @@ def execute_write(name: str, args: dict, db) -> dict:
         values = args[key] if isinstance(args[key], list) else [args[key]]
         # come _id_name: solo int veri, non bool, float o stringhe che pydantic/db.get coerciscono
         if any(type(v) is not int for v in values):
-            raise ToolError(f"Payload azione non valido: {key} deve contenere id interi")
+            raise ToolError(t("action_ids_int", field=key))
     if name == "create_operator":
         # la stessa route REST: anche i team devono esistere (l'azione può essere
         # confermata dopo che il team è stato cancellato)
@@ -177,7 +178,7 @@ def execute_write(name: str, args: dict, db) -> dict:
     if name == "set_coverage":
         data = CoverageIn(**args)
         if not db.get(Team, data.team_id):
-            raise ToolError("team inesistente")
+            raise ToolError(t("tool_team_missing"))
         from app.routers.coverage import upsert
         upsert(db, data)
         db.commit()
@@ -189,4 +190,4 @@ def execute_write(name: str, args: dict, db) -> dict:
         from app.routers.plans import extend_plan
         from app.schemas import PlanExtendIn
         return extend_plan(args["plan_id"], PlanExtendIn(weeks=args.get("weeks", 1)), db)
-    raise ToolError(f"tool sconosciuto: {name}")
+    raise ToolError(t("tool_unknown", name=name))

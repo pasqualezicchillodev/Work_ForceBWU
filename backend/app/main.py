@@ -3,6 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
+from app.i18n import parse_lang, set_lang, t
+
 app = FastAPI(title="Work_ForceBWU")
 
 from app.routers import absences, assistant, coverage, operators, plans, settings, teams
@@ -21,12 +23,13 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 @app.middleware("http")
 async def reject_cross_origin_writes(request: Request, call_next):
+    set_lang(parse_lang(request.headers.get("accept-language")))
     # CORS impedisce solo di leggere la risposta: un POST "semplice" (form, multipart)
     # da un'altra pagina aperta nel browser arriverebbe comunque. Le richieste senza
     # Origin (test, curl) restano ammesse.
     origin = request.headers.get("origin")
     if request.method not in SAFE_METHODS and origin is not None and origin not in ALLOWED_ORIGINS:
-        return JSONResponse({"detail": "Origine della richiesta non consentita"}, status_code=403)
+        return JSONResponse({"detail": t("origin_forbidden")}, status_code=403)
     return await call_next(request)
 
 

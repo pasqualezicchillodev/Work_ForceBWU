@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.i18n import t
 from app.models import Absence, Operator
 from app.schemas import AbsenceIn, AbsenceOut
 
@@ -11,13 +12,13 @@ router = APIRouter(prefix="/api/absences", tags=["absences"])
 def get_or_404(db: Session, absence_id: int) -> Absence:
     a = db.get(Absence, absence_id)
     if not a:
-        raise HTTPException(404, "Assenza non trovata")
+        raise HTTPException(404, t("absence_not_found"))
     return a
 
 
 def check_operator(db: Session, operator_id: int):
     if not db.get(Operator, operator_id):
-        raise HTTPException(404, "Operatore non trovato")
+        raise HTTPException(404, t("operator_not_found"))
 
 
 @router.get("", response_model=list[AbsenceOut])
