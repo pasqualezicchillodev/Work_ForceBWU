@@ -204,6 +204,8 @@ PRODUCT.md           product and design principles
   the browser.
 - The app is meant to run on your own computer, for one planner at a time. It has no login:
   do not expose the backend on a network. See [SECURITY.md](SECURITY.md).
+- The Inter font is bundled through `@fontsource/inter` under the SIL Open Font License 1.1;
+  the interface loads no fonts from third-party servers.
 
 ## Contributing
 
