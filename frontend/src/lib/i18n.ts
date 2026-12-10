@@ -355,12 +355,12 @@ const EN: Record<Key, string> = {
   "week.label": "Week {n}",
 
   "abs.vacation": "Vacation",
-  "abs.permit": "Permit",
-  "abs.permits": "Permits",
+  "abs.permit": "Time off",
+  "abs.permits": "Time off",
   "abs.sick": "Sick leave",
   "abs.all": "All",
   "abs.code.vacation": "VAC",
-  "abs.code.permit": "PER",
+  "abs.code.permit": "TO",
   "abs.code.sick": "SIC",
 
   "tool.create_operator": "Create operator",
@@ -572,7 +572,7 @@ const EN: Record<Key, string> = {
   "coverage.applyPeriod": "Apply to period",
 
   "grid.morning": "Morning",
-  "grid.midday": "Midday",
+  "grid.midday": "Mid shift",
   "grid.evening": "Evening",
   "grid.legendLabel": "Color legend and keyboard shortcuts",
   "grid.label": "Shifts by operator and day",
