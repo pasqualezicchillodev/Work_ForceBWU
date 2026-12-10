@@ -9,6 +9,7 @@ from app.assistant import providers
 from app.assistant.tools import (TOOLS, ToolError, execute_read, execute_write, is_write,
                                   payload_labels)
 from app.db import get_db
+from app.i18n import t
 from app.models import PendingAction, Setting
 
 router = APIRouter(prefix="/api/assistant", tags=["assistant"])
@@ -29,7 +30,7 @@ class ChatIn(BaseModel):
 async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
     setting = db.get(Setting, "assistant")
     if not setting or not setting.value.get("api_key"):
-        raise HTTPException(400, "Assistente non configurato: imposta la API key nelle Impostazioni")
+        raise HTTPException(400, t("assistant_not_configured"))
     settings = setting.value
     history: list[dict] = [m.model_dump() for m in body.messages]
     pending = []
@@ -38,12 +39,12 @@ async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
         try:
             resp = await providers.chat(settings, history, TOOLS)
         except httpx.HTTPStatusError as e:
-            raise HTTPException(502, f"Errore dal provider AI (HTTP {e.response.status_code}): "
-                                     f"{_provider_error(e.response)}")
+            raise HTTPException(502, t("provider_http_error", status=e.response.status_code,
+                                           detail=_provider_error(e.response)))
         except httpx.TimeoutException:
-            raise HTTPException(504, "Il provider AI non ha risposto in tempo: riprova o scegli un modello più veloce")
+            raise HTTPException(504, t("provider_timeout"))
         except httpx.HTTPError:
-            raise HTTPException(502, "Errore di rete verso il provider AI")
+            raise HTTPException(502, t("provider_network"))
         except providers.ProviderResponseError as e:
             raise HTTPException(502, str(e))
         if not resp["tool_calls"]:
@@ -66,7 +67,7 @@ async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
             history.append({"role": "tool", "tool_call_id": tc["id"],
                             "content": json.dumps(result, default=str)})
     else:
-        reply = "Ho raggiunto il limite di passi per questa richiesta."
+        reply = t("step_limit")
     return {"reply": reply, "pending_actions": pending}
 
 
@@ -80,15 +81,15 @@ def _provider_error(res: httpx.Response) -> str:
         data = data[0]
     err = data.get("error") if isinstance(data, dict) else None
     msg = err.get("message") if isinstance(err, dict) else None
-    return msg or "verifica API key e modello nelle Impostazioni"
+    return msg or t("provider_check_settings")
 
 
 def _get_pending(db: Session, action_id: int) -> PendingAction:
     action = db.get(PendingAction, action_id)
     if not action:
-        raise HTTPException(404, "Azione non trovata")
+        raise HTTPException(404, t("action_not_found"))
     if action.status != "pending":
-        raise HTTPException(409, f"Azione già {action.status}")
+        raise HTTPException(409, t("action_already", status=action.status))
     return action
 
 
@@ -108,13 +109,13 @@ def confirm_action(action_id: int, db: Session = Depends(get_db)):
     try:
         result = execute_write(action.tool_name, action.payload, db)
     except ValidationError as e:
-        _fail(db, action, f"Payload azione non valido: {e}", 400)
+        _fail(db, action, t("action_payload_invalid", error=e), 400)
     except ToolError as e:
         _fail(db, action, str(e), 400)
     except HTTPException as e:  # es. 422 di solve_and_store: il messaggio va all'utente
         _fail(db, action, e.detail, e.status_code)
     except Exception:
-        _fail(db, action, "Errore durante l'esecuzione dell'azione", 500)
+        _fail(db, action, t("action_failed"), 500)
     action.status = "confirmed"
     db.commit()
     return {"result": result}

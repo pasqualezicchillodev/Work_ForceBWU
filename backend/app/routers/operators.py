@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.csv_upload import read_csv_upload
 from app.db import get_db
+from app.i18n import t
 from app.models import Absence, Assignment, Operator, Plan, Team
 from app.routers.plans import refresh_solved_plans_alerts
 from app.routers.teams import check_teams_exist
@@ -14,7 +15,7 @@ router = APIRouter(prefix="/api/operators", tags=["operators"])
 def get_or_404(db: Session, operator_id: int) -> Operator:
     op = db.get(Operator, operator_id)
     if not op:
-        raise HTTPException(404, "Operatore non trovato")
+        raise HTTPException(404, t("operator_not_found"))
     return op
 
 
@@ -37,11 +38,11 @@ def create_operator(data: OperatorIn, db: Session = Depends(get_db)):
 def assign_team(data: TeamAssignIn, db: Session = Depends(get_db)):
     """Aggiunge (o con remove=true toglie) un team a più operatori in un colpo solo, tutto o niente."""
     if not db.get(Team, data.team_id):
-        raise HTTPException(404, "Team non trovato")
+        raise HTTPException(404, t("team_not_found"))
     ops = db.query(Operator).filter(Operator.id.in_(data.operator_ids)).all()
     missing = set(data.operator_ids) - {op.id for op in ops}
     if missing:
-        raise HTTPException(404, f"Operatori non trovati: {sorted(missing)}")
+        raise HTTPException(404, t("operators_not_found", ids=sorted(missing)))
     for op in ops:
         others = [t for t in op.team_ids if t != data.team_id]
         # nuova lista: SQLAlchemy non rileva le modifiche in place sulle colonne JSON
@@ -91,28 +92,28 @@ async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
     for n, row in enumerate(reader, start=2):
         try:
             if None in row.values():
-                raise ValueError("riga incompleta")
+                raise ValueError(t("csv_row_incomplete"))
             nome, cognome = row["nome"].strip(), row["cognome"].strip()
             if not nome or not cognome:
-                raise ValueError("nome o cognome mancante")
+                raise ValueError(t("csv_name_missing"))
             name = f"{nome} {cognome}"
             try:
                 daily_hours = int(row["daily_hours"])
             except ValueError:
-                raise ValueError(f"daily_hours '{row['daily_hours']}' non è un numero")
+                raise ValueError(t("csv_hours_nan", value=row["daily_hours"]))
             if daily_hours not in (4, 6, 8):
-                raise ValueError(f"daily_hours '{row['daily_hours']}' non valido (ammessi 4, 6, 8)")
+                raise ValueError(t("csv_hours_invalid", value=row["daily_hours"]))
             skill = normalize_skill(row.get("skill") or "")
             skills = [skill] if skill else []
             # colonna facoltativa: più team separati da ";", cella vuota = team invariati
             team_names = [t.strip() for t in (row.get("team") or "").split(";") if t.strip()]
             unknown = [t for t in team_names if t.lower() not in teams]
             if unknown:
-                raise ValueError(f"team inesistente: {', '.join(unknown)}")
+                raise ValueError(t("csv_teams_unknown", teams=", ".join(unknown)))
             team_ids = list(dict.fromkeys(teams[t.lower()] for t in team_names))
             existing = by_name.get(name.lower(), [])
             if len(existing) > 1:
-                raise ValueError(f"più operatori esistenti con nome '{name}'")
+                raise ValueError(t("csv_homonyms", name=name))
             if existing:
                 existing[0].daily_hours = daily_hours
                 existing[0].skills = skills
@@ -124,8 +125,8 @@ async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
                 by_name[name.lower()] = [op]
             imported += 1
         except KeyError as e:
-            errors.append(f"riga {n}: colonna mancante {e}")
+            errors.append(t("csv_missing_column", n=n, column=e))
         except (ValueError, AttributeError, TypeError) as e:
-            errors.append(f"riga {n}: {e}")
+            errors.append(t("csv_row", n=n, error=e))
     db.commit()
     return {"imported": imported, "errors": errors}
