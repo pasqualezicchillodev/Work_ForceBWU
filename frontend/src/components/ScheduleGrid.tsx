@@ -10,7 +10,8 @@ import {
   ValidationResult,
 } from "../api/client";
 import { Alert, Badge, Button, Input, Popover, Select } from "./ui";
-import { dowShort, formatDate, initials } from "../lib/format";
+import { dowShort, formatDate, formatMonthYear, initials } from "../lib/format";
+import { Key, tn, useT } from "../lib/i18n";
 import {
   assignmentHours,
   datesOf,
@@ -34,10 +35,10 @@ const TEAM_TINTS = [
   "bg-warning-700",
 ];
 
-const ABS_CHIP: Record<string, { code: string; className: string }> = {
-  vacation: { code: "FER", className: "bg-brand-100 text-brand-800" },
-  permit: { code: "PER", className: "bg-warning-100 text-warning-800" },
-  sick: { code: "MAL", className: "bg-danger-100 text-danger-800" },
+const ABS_CHIP: Record<string, { code: Key; className: string }> = {
+  vacation: { code: "abs.code.vacation", className: "bg-brand-100 text-brand-800" },
+  permit: { code: "abs.code.permit", className: "bg-warning-100 text-warning-800" },
+  sick: { code: "abs.code.sick", className: "bg-danger-100 text-danger-800" },
 };
 
 const DOW_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -69,6 +70,7 @@ export default function ScheduleGrid({
   onDirtyChange,
   saveRef,
 }: Props) {
+  const t = useT();
   const [assignments, setAssignments] = useState<Assignment[]>(detail.assignments);
   const [editing, setEditing] = useState<{
     opId: number;
@@ -157,9 +159,9 @@ export default function ScheduleGrid({
     const late = Math.max(h0, h0 + span - daily - 1);
     const mid = Math.round((early + late) / 2);
     return [
-      { name: "Mattina", s: early, d: daily },
-      { name: "Centrale", s: mid, d: daily },
-      { name: "Sera", s: late, d: daily },
+      { name: t("grid.morning"), s: early, d: daily },
+      { name: t("grid.midday"), s: mid, d: daily },
+      { name: t("grid.evening"), s: late, d: daily },
     ];
   })();
 
@@ -376,7 +378,7 @@ export default function ScheduleGrid({
             const r = ev.currentTarget.getBoundingClientRect();
             setLegendOpen({ x: Math.min(r.left, window.innerWidth - 240), y: r.bottom + 6 });
           }}
-          aria-label="Legenda colori e scorciatoie da tastiera"
+          aria-label={t("grid.legendLabel")}
           aria-expanded={legendOpen != null}
           className="absolute right-2 top-2 z-40 flex h-6 w-6 items-center justify-center rounded-full
             border border-neutral-200 bg-surface text-[11px] font-semibold text-neutral-500 shadow-card
@@ -392,7 +394,7 @@ export default function ScheduleGrid({
           className="h-full overflow-auto rounded-xl border border-neutral-200 bg-surface shadow-card"
         >
         <div style={{ minWidth }} className="text-xs" role="grid"
-          aria-label="Turni per operatore e giorno"
+          aria-label={t("grid.label")}
           aria-rowcount={planOps.length}
           aria-colcount={weekDates.length}>
           {/* Week bands + day header, pinned together so the second row never
@@ -407,7 +409,7 @@ export default function ScheduleGrid({
                   type="button"
                   onClick={() => goToWeek(activeIdx - 1)}
                   disabled={!canPrevWeek}
-                  aria-label="Settimana precedente"
+                  aria-label={t("grid.prevWeek")}
                   className="flex h-6 w-6 items-center justify-center rounded-full border
                     border-brand-200 bg-surface text-sm font-semibold text-brand-800
                     transition-colors hover:bg-brand-100 focus-visible:outline-none
@@ -420,7 +422,7 @@ export default function ScheduleGrid({
                   type="button"
                   onClick={() => goToWeek(activeIdx + 1)}
                   disabled={!canNextWeek}
-                  aria-label="Settimana successiva"
+                  aria-label={t("grid.nextWeek")}
                   className="flex h-6 w-6 items-center justify-center rounded-full border
                     border-brand-200 bg-surface text-sm font-semibold text-brand-800
                     transition-colors hover:bg-brand-100 focus-visible:outline-none
@@ -437,7 +439,8 @@ export default function ScheduleGrid({
                 >
                   <div className="font-semibold text-brand-800">{activeBand.label}</div>
                   <div className="text-[10px] text-neutral-600">
-                    {activeBand.range} · {activeBand.coverage}% · {activeBand.gaps} buchi ·{" "}
+                    {activeBand.range} · {activeBand.coverage}% · {activeBand.gaps}{" "}
+                    {tn("vitals.gap", activeBand.gaps)} ·{" "}
                     {activeBand.hours}h
                   </div>
                 </div>
@@ -450,7 +453,7 @@ export default function ScheduleGrid({
               role="row"
             >
               <div className="sticky left-0 z-30 border-r border-neutral-200 bg-surface px-3 py-2 font-medium text-neutral-600">
-                Operatore
+                {t("absences.operator")}
               </div>
               {weekDates.map((d) => {
                 const weekend = dowIndex(d) >= 5;
@@ -507,7 +510,7 @@ export default function ScheduleGrid({
                       )}
                     </div>
                     <div className="text-[10px] tabular-nums text-neutral-600">
-                      {op.weekly_hours}h/sett.
+                      {t("grid.perWeek", { n: op.weekly_hours })}
                     </div>
                   </div>
                 </div>
@@ -530,12 +533,12 @@ export default function ScheduleGrid({
                     ? focusCell.row === row && focusCell.col === col
                     : row === 0 && col === 0;
                   const state = a
-                    ? `turno ${a.start_hour}:00–${a.end_hour}:00`
+                    ? t("grid.stateShift", { start: a.start_hour, end: a.end_hour })
                     : chip
-                      ? `assenza ${chip.code}`
+                      ? t("grid.stateAbsence", { code: t(chip.code) })
                       : isClosed
-                        ? "giorno di chiusura"
-                        : "nessun turno";
+                        ? t("grid.stateClosed")
+                        : t("grid.stateNone");
 
                   return (
                     <div
@@ -632,7 +635,7 @@ export default function ScheduleGrid({
                           <span
                             className={`rounded px-1 py-0.5 text-[9px] font-semibold ${chip.className}`}
                           >
-                            {chip.code}
+                            {t(chip.code)}
                           </span>
                         </div>
                       )}
@@ -656,7 +659,7 @@ export default function ScheduleGrid({
             style={{ gridTemplateColumns: cols }}
           >
             <div className="sticky left-0 z-30 border-r border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-medium text-neutral-600">
-              Ore mancanti
+              {t("grid.missingHours")}
             </div>
             {weekStats.map((s) => {
               const closed =
@@ -694,17 +697,17 @@ export default function ScheduleGrid({
           <div className="space-y-2 text-xs text-neutral-600">
             <div className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-5 rounded-sm bg-brand-600" /> Mattina
+                <span className="h-2.5 w-5 rounded-sm bg-brand-600" /> {t("grid.morning")}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-5 rounded-sm bg-brand-300" /> Centrale
+                <span className="h-2.5 w-5 rounded-sm bg-brand-300" /> {t("grid.midday")}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-5 rounded-sm bg-brand-900" /> Sera
+                <span className="h-2.5 w-5 rounded-sm bg-brand-900" /> {t("grid.evening")}
               </span>
-              {multiTeam && <span className="text-neutral-500">· colori per team</span>}
+              {multiTeam && <span className="text-neutral-500">{t("grid.teamColors")}</span>}
             </div>
-            <p>Trascina un turno, oppure usa le frecce e Invio da tastiera.</p>
+            <p>{t("grid.hint")}</p>
           </div>
         </Popover>
       )}
@@ -715,7 +718,7 @@ export default function ScheduleGrid({
         <div className="max-h-28 shrink-0 space-y-2 overflow-auto">
           {errors.length > 0 && (
             <Alert tone="danger" className="space-y-1 text-xs">
-              <div className="font-semibold">Violazioni</div>
+              <div className="font-semibold">{t("grid.violations")}</div>
               {errors.map((v, i) => (
                 <div key={i}>
                   {formatDate(v.date)} — {v.code}: {v.detail}
@@ -725,7 +728,7 @@ export default function ScheduleGrid({
           )}
           {warnings.length > 0 && (
             <Alert tone="warning" className="space-y-1 text-xs">
-              <div className="font-semibold">Straordinari da confermare</div>
+              <div className="font-semibold">{t("grid.overtime")}</div>
               {warnings.map((v, i) => (
                 <div key={i}>
                   {formatDate(v.date)} — {v.code}: {v.detail}
@@ -735,12 +738,16 @@ export default function ScheduleGrid({
           )}
           {validation && validation.gaps.length > 0 && (
             <Alert tone="warning" className="space-y-1 text-xs">
-              <div className="font-semibold">Buchi di copertura</div>
+              <div className="font-semibold">{t("vitals.gapsTitle")}</div>
               {validation.gaps.map((g, i) => (
                 <div key={i}>
-                  {formatDate(g.date)} {g.hour}:00 {teamName(g.team_id)} — mancano{" "}
-                  {g.missing}
-                  {g.missing_skill > 0 && `, ${g.missing_skill} bilingue`}
+                  {t("grid.gapLine", {
+                    date: formatDate(g.date),
+                    hour: g.hour,
+                    team: String(teamName(g.team_id)),
+                    n: g.missing,
+                  })}
+                  {g.missing_skill > 0 && t("grid.gapSkill", { n: g.missing_skill })}
                 </div>
               ))}
             </Alert>
@@ -761,7 +768,7 @@ export default function ScheduleGrid({
               </div>
               <div className="text-[11px] text-neutral-600">
                 {dowShort(editing.date)} {Number(editing.date.slice(8))}{" "}
-                {formatDate(editing.date).slice(3)}
+                {formatMonthYear(editing.date)}
               </div>
             </div>
             <div className="grid grid-cols-3 gap-1">
@@ -788,7 +795,7 @@ export default function ScheduleGrid({
             </div>
             {multiTeam && (
               <label className="block text-xs text-neutral-600">
-                Team
+                {t("common.team")}
                 <Select
                   className="mt-1"
                   value={draft.team_id}
@@ -804,7 +811,7 @@ export default function ScheduleGrid({
             )}
             <div className="flex gap-2">
               <label className="flex-1 text-xs text-neutral-600">
-                Inizio
+                {t("grid.start")}
                 <Input
                   type="number"
                   min={0}
@@ -817,7 +824,7 @@ export default function ScheduleGrid({
                 />
               </label>
               <label className="flex-1 text-xs text-neutral-600">
-                Durata
+                {t("grid.duration")}
                 <Select
                   className="mt-1"
                   value={draft.duration}
@@ -830,13 +837,13 @@ export default function ScheduleGrid({
             </div>
             <div className="flex gap-1.5 pt-0.5">
               <Button size="sm" onClick={() => applyDraft(false)}>
-                Imposta
+                {t("grid.set")}
               </Button>
               <Button size="sm" variant="danger" onClick={() => applyDraft(true)}>
-                Rimuovi
+                {t("grid.remove")}
               </Button>
               <Button size="sm" variant="secondary" onClick={closeEditor}>
-                Annulla
+                {t("common.cancel")}
               </Button>
             </div>
           </div>

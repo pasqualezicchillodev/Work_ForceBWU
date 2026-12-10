@@ -10,11 +10,12 @@ import {
   Team,
 } from "../api/client";
 import ScheduleGrid from "../components/ScheduleGrid";
-import AlertsPanel, { SOFT_LABELS } from "../components/AlertsPanel";
+import AlertsPanel, { softLabel } from "../components/AlertsPanel";
 import CoverageHeatmap from "../components/CoverageHeatmap";
 import PlanVitals, { PlanTab } from "../components/PlanVitals";
 import { Alert, Badge, Button, Icon } from "../components/ui";
 import { formatDate, monthName } from "../lib/format";
+import { useLang, useT } from "../lib/i18n";
 import {
   assignmentHours,
   datesOf,
@@ -26,6 +27,8 @@ import {
 } from "../lib/planMath";
 
 export default function PlanDetailPage() {
+  const t = useT();
+  const [lang] = useLang();
   const { id } = useParams();
   const [detail, setDetail] = useState<PlanDetail | null>(null);
   const [tab, setTab] = useState<PlanTab>("grid");
@@ -134,7 +137,7 @@ export default function PlanDetailPage() {
     const softs = detail.plan.alerts.filter(
       (a): a is SoftAlert => a.type === "SOFT_VIOLATION",
     );
-    const softKinds = softs.map((a) => SOFT_LABELS[a.kind] ?? a.kind);
+    const softKinds = softs.map((a) => softLabel(a.kind));
     return {
       coverage: totReq ? Math.round(((totReq - totMiss) / totReq) * 100) : 100,
       gapCells,
@@ -147,10 +150,11 @@ export default function PlanDetailPage() {
       turni: detail.assignments.length,
       absences: absences.length,
     };
-  }, [detail, coverage, operators, absences]);
+    // lang: le etichette dei vincoli soft cambiano con la lingua
+  }, [detail, coverage, operators, absences, lang]);
 
   if (!detail)
-    return <p className="px-5 pt-[18px] text-neutral-600">Caricamento…</p>;
+    return <p className="px-5 pt-[18px] text-neutral-600">{t("common.loading")}</p>;
   const { plan } = detail;
   const d0 = Number(plan.start_date.slice(8));
   const d1 = Number(plan.end_date.slice(8));
@@ -169,7 +173,7 @@ export default function PlanDetailPage() {
             className="shrink-0 rounded text-xs text-neutral-600 hover:text-brand-700
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
           >
-            Piani
+            {t("nav.plans")}
           </Link>
           <span className="shrink-0 text-neutral-300" aria-hidden="true">
             /
@@ -184,7 +188,7 @@ export default function PlanDetailPage() {
             tone={plan.status === "solved" ? "success" : "neutral"}
             className="hidden shrink-0 lg:inline-flex"
           >
-            {plan.status === "solved" ? "Generato" : "Bozza"}
+            {plan.status === "solved" ? t("plans.generated") : t("plans.draft")}
           </Badge>
         </div>
 
@@ -199,10 +203,10 @@ export default function PlanDetailPage() {
             className="gap-1.5"
           >
             <Icon name="refresh" size={14} />
-            {running ? "Generazione…" : "Rigenera"}
+            {running ? t("plan.generating") : t("plan.regenerate")}
           </Button>
           <Button size="sm" onClick={save} disabled={!dirty || saving}>
-            {saving ? "Salvataggio…" : dirty ? "Salva" : "Salvato"}
+            {saving ? t("plan.saving") : dirty ? t("common.save") : t("plan.saved")}
           </Button>
         </div>
       </div>
@@ -217,16 +221,16 @@ export default function PlanDetailPage() {
         <div className="shrink-0 px-5 pt-3">
           <Alert tone="warning" className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="flex-1">
-              Ci sono modifiche non salvate nella griglia turni.
+              {t("plan.unsaved")}
             </span>
             <Button size="sm" onClick={saveAndSwitch} disabled={saving}>
-              {saving ? "Salvataggio…" : "Salva e continua"}
+              {saving ? t("plan.saving") : t("plan.saveContinue")}
             </Button>
             <Button size="sm" variant="secondary" onClick={discardAndSwitch}>
-              Scarta modifiche
+              {t("plan.discard")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setPendingTab(null)}>
-              Resta sulla griglia
+              {t("plan.stay")}
             </Button>
           </Alert>
         </div>
@@ -264,7 +268,7 @@ export default function PlanDetailPage() {
               onExplain={(a) =>
                 window.dispatchEvent(
                   new CustomEvent("chat-prefill", {
-                    detail: `Spiega il buco di copertura del ${formatDate(a.date)} alle ${a.hour}:00 nel piano ${plan.id} e proponi una soluzione.`,
+                    detail: t("plan.explainPrompt", { date: formatDate(a.date), hour: a.hour, plan: plan.id }),
                   }),
                 )
               }

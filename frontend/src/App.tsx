@@ -2,17 +2,22 @@ import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import ChatPanel, { useChatLayout } from "./components/ChatPanel";
 import { Icon, IconName } from "./components/ui";
+import { Key, LANGS, useLang, useT } from "./lib/i18n";
 
-const links: { to: string; label: string; icon: IconName }[] = [
-  { to: "/", label: "Piani", icon: "plans" },
-  { to: "/teams", label: "Team", icon: "teams" },
-  { to: "/operators", label: "Operatori", icon: "operators" },
-  { to: "/absences", label: "Assenze", icon: "absences" },
-  { to: "/coverage", label: "Coperture", icon: "coverage" },
-  { to: "/settings", label: "Impostazioni", icon: "settings" },
+const links: { to: string; label: Key; icon: IconName }[] = [
+  { to: "/", label: "nav.plans", icon: "plans" },
+  { to: "/teams", label: "nav.teams", icon: "teams" },
+  { to: "/operators", label: "nav.operators", icon: "operators" },
+  { to: "/absences", label: "nav.absences", icon: "absences" },
+  { to: "/coverage", label: "nav.coverage", icon: "coverage" },
+  { to: "/settings", label: "nav.settings", icon: "settings" },
 ];
 
+const LANG_NAMES = { it: "Italiano", en: "English" } as const;
+
 export default function App() {
+  const t = useT();
+  const [lang, setLang] = useLang();
   const [chatLayout, setChatLayout] = useChatLayout();
   // index.html sets the initial class before paint; this only flips it.
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
@@ -51,7 +56,7 @@ export default function App() {
               }
             >
               <Icon name={icon} size={15} />
-              {label}
+              {t(label)}
             </NavLink>
           ))}
         </div>
@@ -67,13 +72,34 @@ export default function App() {
             }`}
         >
           <Icon name="chat" size={15} />
-          R2D2
+          {t("chat.name")}
         </button>
+        <div role="group" aria-label={t("lang.label")} className="flex items-center gap-0.5">
+          {LANGS.map((l) => (
+            <button
+              key={l}
+              type="button"
+              lang={l}
+              onClick={() => setLang(l)}
+              aria-pressed={lang === l}
+              aria-label={LANG_NAMES[l]}
+              title={LANG_NAMES[l]}
+              className={`rounded-md px-2 py-1.5 text-[12px] font-semibold uppercase transition-colors
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                  lang === l
+                    ? "bg-white/15 text-white"
+                    : "text-brand-300 hover:bg-white/12 hover:text-white"
+                }`}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           onClick={toggleTheme}
-          aria-label={dark ? "Passa al tema chiaro" : "Passa al tema scuro"}
-          title={dark ? "Tema chiaro" : "Tema scuro"}
+          aria-label={dark ? t("theme.toLight") : t("theme.toDark")}
+          title={dark ? t("theme.light") : t("theme.dark")}
           className="flex items-center rounded-md p-1.5 text-brand-300 transition-colors hover:bg-white/12 hover:text-white
             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >

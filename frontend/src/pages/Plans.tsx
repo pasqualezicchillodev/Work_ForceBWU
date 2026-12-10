@@ -13,7 +13,9 @@ import {
   Popover,
 } from "../components/ui";
 import ConfirmDelete from "../components/ConfirmDelete";
+import { planDeleteWarning } from "../lib/deleteWarning";
 import { formatDayMonth } from "../lib/format";
+import { Key, tn, useT } from "../lib/i18n";
 
 const empty = { name: "", team_ids: [] as number[], start_date: "", end_date: "" };
 
@@ -22,12 +24,13 @@ const empty = { name: "", team_ids: [] as number[], start_date: "", end_date: ""
 const PLAN_COLS = "minmax(0,2.2fr) minmax(0,1fr) minmax(0,0.9fr) minmax(0,0.7fr) 9.5rem";
 
 const ABS_TYPES = [
-  { key: "vacation", label: "Ferie", bar: "bg-brand-300" },
-  { key: "permit", label: "Permessi", bar: "bg-warning-300" },
-  { key: "sick", label: "Malattia", bar: "bg-danger-300" },
-] as const;
+  { key: "vacation", label: "abs.vacation", bar: "bg-brand-300" },
+  { key: "permit", label: "abs.permits", bar: "bg-warning-300" },
+  { key: "sick", label: "abs.sick", bar: "bg-danger-300" },
+] as const satisfies readonly { key: string; label: Key; bar: string }[];
 
 export default function Plans() {
+  const t = useT();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [operators, setOperators] = useState<Operator[]>([]);
@@ -53,9 +56,9 @@ export default function Plans() {
     o.skills.some((s) => s.toLowerCase() === "english"),
   ).length;
 
-  const absCounts = ABS_TYPES.map((t) => ({
-    ...t,
-    count: absences.filter((a) => a.type === t.key).length,
+  const absCounts = ABS_TYPES.map((ty) => ({
+    ...ty,
+    count: absences.filter((a) => a.type === ty.key).length,
   }));
   const absTotal = absences.length;
 
@@ -105,15 +108,15 @@ export default function Plans() {
     <PageScroll className="space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-neutral-900">Piani turni</h1>
+          <h1 className="text-xl font-semibold text-neutral-900">{t("plans.title")}</h1>
           <p className="mt-0.5 text-sm text-neutral-500">
-            {teams.length} team · {operators.length} operatori
-            {enCount > 0 && ` · ${enCount} con competenza inglese`}
+            {tn("count.team", teams.length)} · {tn("count.operator", operators.length)}
+            {enCount > 0 && ` · ${t("plans.english", { n: enCount })}`}
           </p>
         </div>
         <Button onClick={openCreate} className="gap-1.5">
           <Icon name="plus" size={14} />
-          Nuovo piano
+          {t("plans.new")}
         </Button>
       </div>
 
@@ -121,28 +124,28 @@ export default function Plans() {
 
       <div className="grid max-w-sm grid-cols-1">
         <KpiCard
-          label="Assenze aperte"
+          label={t("plans.openAbsences")}
           value={absTotal}
           footer={
             <div className="space-y-2">
               <div className="flex h-2 overflow-hidden rounded-full bg-neutral-100">
                 {absTotal > 0
-                  ? absCounts.map((t) =>
-                      t.count > 0 ? (
+                  ? absCounts.map((a) =>
+                      a.count > 0 ? (
                         <div
-                          key={t.key}
-                          className={t.bar}
-                          style={{ width: `${(t.count / absTotal) * 100}%` }}
+                          key={a.key}
+                          className={a.bar}
+                          style={{ width: `${(a.count / absTotal) * 100}%` }}
                         />
                       ) : null,
                     )
                   : null}
               </div>
               <div className="flex flex-wrap gap-3 text-[11px] text-neutral-600">
-                {absCounts.map((t) => (
-                  <span key={t.key} className="inline-flex items-center gap-1.5">
-                    <span className={`h-2 w-2 rounded-sm ${t.bar}`} />
-                    {t.label} {t.count}
+                {absCounts.map((a) => (
+                  <span key={a.key} className="inline-flex items-center gap-1.5">
+                    <span className={`h-2 w-2 rounded-sm ${a.bar}`} />
+                    {t(a.label)} {a.count}
                   </span>
                 ))}
               </div>
@@ -156,10 +159,10 @@ export default function Plans() {
           className="grid gap-0 border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-neutral-500"
           style={{ gridTemplateColumns: PLAN_COLS }}
         >
-          <div>Piano</div>
-          <div>Periodo</div>
-          <div>Stato</div>
-          <div>Alert</div>
+          <div>{t("plans.colPlan")}</div>
+          <div>{t("plans.colPeriod")}</div>
+          <div>{t("plans.colStatus")}</div>
+          <div>{t("plans.colAlerts")}</div>
           <div />
         </div>
         {plans.map((p) => {
@@ -183,7 +186,7 @@ export default function Plans() {
                   </Link>
                   {solved && (
                     <Badge tone="brand" className="shrink-0 rounded-md">
-                      In corso
+                      {t("plans.active")}
                     </Badge>
                   )}
                 </div>
@@ -204,7 +207,7 @@ export default function Plans() {
                       solved ? "bg-success-600" : "bg-neutral-400"
                     }`}
                   />
-                  {solved ? "Generato" : "Bozza"}
+                  {solved ? t("plans.generated") : t("plans.draft")}
                 </span>
               </div>
               <div>
@@ -222,13 +225,13 @@ export default function Plans() {
                   onClick={() => run(p.id)}
                   disabled={running === p.id}
                 >
-                  {running === p.id ? "In corso…" : "Genera"}
+                  {running === p.id ? t("plans.running") : t("plans.generate")}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   className="text-danger-600 hover:bg-danger-50"
-                  aria-label={`Elimina piano ${p.name}`}
+                  aria-label={t("plans.deleteAria", { name: p.name })}
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
                     setConfirmDelete({ plan: p, x: r.right - 268, y: r.bottom + 6 });
@@ -251,10 +254,10 @@ export default function Plans() {
             y={confirmDelete.y}
             question={
               <>
-                Eliminare il piano <span className="font-semibold">{confirmDelete.plan.name}</span>?
+                {t("del.planQ")} <span className="font-semibold">{confirmDelete.plan.name}</span>?
               </>
             }
-            detail="Si perdono anche i turni generati. L'operazione non si può annullare."
+            detail={planDeleteWarning()}
             onCancel={() => setConfirmDelete(null)}
             onConfirm={() => {
               const id = confirmDelete.plan.id;
@@ -268,7 +271,7 @@ export default function Plans() {
         )}
         {plans.length === 0 && (
           <div className="px-4 py-8 text-center text-sm text-neutral-500">
-            Nessun piano. Creane uno per iniziare.
+            {t("plans.none")}
           </div>
         )}
       </div>
@@ -276,24 +279,24 @@ export default function Plans() {
       {createOpen && (
         <Popover x={createPos.x} y={createPos.y} onDismiss={() => setCreateOpen(false)}>
           <div className="space-y-3">
-            <div className="text-sm font-semibold text-neutral-900">Nuovo piano</div>
+            <div className="text-sm font-semibold text-neutral-900">{t("plans.new")}</div>
             <Input
-              placeholder="Nome piano"
+              placeholder={t("plans.name")}
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
             <div className="space-y-1.5">
-              {teams.map((t) => (
+              {teams.map((team) => (
                 <Checkbox
-                  key={t.id}
-                  label={t.name}
-                  checked={form.team_ids.includes(t.id)}
-                  onChange={() => toggleTeam(t.id)}
+                  key={team.id}
+                  label={team.name}
+                  checked={form.team_ids.includes(team.id)}
+                  onChange={() => toggleTeam(team.id)}
                 />
               ))}
             </div>
             <label className="block text-xs text-neutral-600">
-              Dal
+              {t("common.from")}
               <Input
                 type="date"
                 className="mt-1"
@@ -302,7 +305,7 @@ export default function Plans() {
               />
             </label>
             <label className="block text-xs text-neutral-600">
-              Al
+              {t("common.to")}
               <Input
                 type="date"
                 className="mt-1"
@@ -316,7 +319,7 @@ export default function Plans() {
               onClick={create}
               disabled={!form.name || !form.team_ids.length || !form.start_date || !form.end_date}
             >
-              Crea piano
+              {t("plans.create")}
             </Button>
           </div>
         </Popover>

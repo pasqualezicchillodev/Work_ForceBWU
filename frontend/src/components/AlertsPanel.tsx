@@ -2,25 +2,13 @@ import { GapAlert, Operator, PlanAlert, SoftAlert } from "../api/client";
 import { Badge, Card } from "./ui";
 import { Icon } from "./ui/Icon";
 import { dowShort, monthName } from "../lib/format";
+import { tryT, useT } from "../lib/i18n";
 
-export const REASON_LABELS: Record<string, string> = {
-  missing_skill: "non ha la skill richiesta",
-  not_eligible: "non abilitato su questo team",
-  absent: "assente (ferie/permesso/malattia)",
-  already_covering: "già in turno su questa fascia",
-  assigned_other_team: "in turno su altro team nella stessa fascia",
-  already_assigned_today: "già in turno oggi in altra fascia",
-  week_days_limit: "raggiunto il massimo di giorni settimanali",
-  week_hours_limit: "raggiunto il monte ore settimanale",
-  available_tradeoff: "disponibile, escluso per bilanciamento complessivo",
-};
+/** Motivo per cui un operatore non copre un buco; un codice sconosciuto resta com'è. */
+export const reasonLabel = (reason: string): string => tryT(`reason.${reason}`) ?? reason;
 
-export const SOFT_LABELS: Record<string, string> = {
-  weekend_fairness: "Weekend distribuiti in modo non equo",
-  evening_fairness: "Turni serali distribuiti in modo non equo",
-  week_homogeneity: "Orari di inizio non uniformi nella settimana",
-  stability: "Orari instabili tra giorni consecutivi",
-};
+/** Titolo di un vincolo soft; un tipo sconosciuto resta com'è. */
+export const softLabel = (kind: string): string => tryT(`soft.${kind}`) ?? kind;
 
 interface DayMiss {
   date: string;
@@ -39,6 +27,7 @@ function pad(h: number) {
 }
 
 export default function AlertsPanel({ alerts, dayMiss = [], onExplain }: Props) {
+  const t = useT();
   const gaps = alerts.filter((a): a is GapAlert => a.type === "COVERAGE_GAP");
   const softs = alerts.filter((a): a is SoftAlert => a.type === "SOFT_VIOLATION");
   const criticalDays = dayMiss
@@ -47,7 +36,7 @@ export default function AlertsPanel({ alerts, dayMiss = [], onExplain }: Props) 
 
   if (alerts.length === 0)
     return (
-      <p className="text-neutral-500">Nessun alert: coperture e vincoli rispettati.</p>
+      <p className="text-neutral-500">{t("alerts.none")}</p>
     );
 
   return (
@@ -60,16 +49,16 @@ export default function AlertsPanel({ alerts, dayMiss = [], onExplain }: Props) 
           >
             <div className="bg-danger-50 px-3 py-2">
               <Badge tone="danger" className="mb-1">
-                Buco copertura
+                {t("alerts.gapBadge")}
               </Badge>
               <div className="font-medium text-neutral-900">
                 {dowShort(a.date)} {Number(a.date.slice(8))} {monthName(a.date)} ·{" "}
                 {pad(a.hour)}:00–{pad(a.hour + 1)}:00
               </div>
               <div className="mt-0.5 text-xs text-neutral-600">
-                {a.missing > 0 && `mancano ${a.missing} operatori`}
+                {a.missing > 0 && t("alerts.missing", { n: a.missing })}
                 {a.missing_skill > 0 &&
-                  `${a.missing > 0 ? " · " : ""}${a.missing_skill} bilingue`}
+                  `${a.missing > 0 ? " · " : ""}${t("alerts.missingSkill", { n: a.missing_skill })}`}
               </div>
             </div>
             <div className="space-y-1.5 px-3 py-2.5">
@@ -80,7 +69,7 @@ export default function AlertsPanel({ alerts, dayMiss = [], onExplain }: Props) 
                     <span className="font-medium text-neutral-800">{r.name}</span>
                     <span className="text-neutral-500">
                       {" "}
-                      · {REASON_LABELS[r.reason] ?? r.reason}
+                      · {reasonLabel(r.reason)}
                     </span>
                   </span>
                 </div>
@@ -92,7 +81,7 @@ export default function AlertsPanel({ alerts, dayMiss = [], onExplain }: Props) 
                   onClick={() => onExplain(a)}
                 >
                   <Icon name="chat" size={12} />
-                  Spiega con R2D2
+                  {t("alerts.explain")}
                 </button>
               )}
             </div>
@@ -105,15 +94,15 @@ export default function AlertsPanel({ alerts, dayMiss = [], onExplain }: Props) 
           >
             <div className="bg-warning-50 px-3 py-2">
               <Badge tone="warning" className="mb-1">
-                Vincolo soft
+                {t("alerts.softBadge")}
               </Badge>
               <div className="font-medium text-neutral-900">
-                {SOFT_LABELS[a.kind] ?? a.kind}
+                {softLabel(a.kind)}
               </div>
               <div className="mt-0.5 text-xs text-neutral-600">
-                {a.spread !== undefined && `spread ${a.spread}`}
-                {a.excess !== undefined && `eccesso ${a.excess}`}
-                {a.changes !== undefined && `cambi ${a.changes}`}
+                {a.spread !== undefined && t("alerts.spread", { n: a.spread })}
+                {a.excess !== undefined && t("alerts.excess", { n: a.excess })}
+                {a.changes !== undefined && t("alerts.changes", { n: a.changes })}
               </div>
             </div>
             {a.counts && (
@@ -127,8 +116,8 @@ export default function AlertsPanel({ alerts, dayMiss = [], onExplain }: Props) 
                         {" "}
                         ·{" "}
                         {c.distinct_starts !== undefined
-                          ? `${c.distinct_starts} orari diversi`
-                          : `${c.count} turni`}
+                          ? t("alerts.starts", { n: c.distinct_starts })
+                          : t("alerts.shifts", { n: c.count ?? 0 })}
                       </span>
                     </span>
                   </div>
@@ -139,13 +128,13 @@ export default function AlertsPanel({ alerts, dayMiss = [], onExplain }: Props) 
         ))}
       </div>
 
-      <Card title="Riepilogo">
+      <Card title={t("alerts.summary")}>
         <div className="space-y-2">
           <div className="text-xs font-medium uppercase tracking-wide text-neutral-500">
-            Giorni critici
+            {t("alerts.criticalDays")}
           </div>
           {criticalDays.length === 0 ? (
-            <p className="text-sm text-neutral-500">Nessun giorno critico</p>
+            <p className="text-sm text-neutral-500">{t("alerts.noCritical")}</p>
           ) : (
             <ul className="space-y-1 text-sm text-neutral-800">
               {criticalDays.map((d) => (

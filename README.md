@@ -195,7 +195,8 @@ PRODUCT.md           product and design principles
 
 ## Notes
 
-- The user interface, the assistant's answers and the API error messages are in Italian.
+- The user interface is in Italian or English, chosen from the browser language and the
+  IT/EN switch in the top bar. The assistant's answers and the API error messages are in Italian.
   The CSV column names are Italian too.
 - Coverage can require one skill today: `english`. Skills are compared without telling
   uppercase from lowercase and without surrounding spaces, so `English` counts as `english`.
