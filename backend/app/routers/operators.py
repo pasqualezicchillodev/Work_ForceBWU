@@ -6,7 +6,7 @@ from app.db import get_db
 from app.models import Absence, Assignment, Operator, Plan, Team
 from app.routers.plans import refresh_solved_plans_alerts
 from app.routers.teams import check_teams_exist
-from app.schemas import OperatorIn, OperatorOut, TeamAssignIn
+from app.schemas import OperatorIn, OperatorOut, TeamAssignIn, normalize_skill
 
 router = APIRouter(prefix="/api/operators", tags=["operators"])
 
@@ -102,7 +102,7 @@ async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
                 raise ValueError(f"daily_hours '{row['daily_hours']}' non è un numero")
             if daily_hours not in (4, 6, 8):
                 raise ValueError(f"daily_hours '{row['daily_hours']}' non valido (ammessi 4, 6, 8)")
-            skill = (row.get("skill") or "").strip()
+            skill = normalize_skill(row.get("skill") or "")
             skills = [skill] if skill else []
             # colonna facoltativa: più team separati da ";", cella vuota = team invariati
             team_names = [t.strip() for t in (row.get("team") or "").split(";") if t.strip()]

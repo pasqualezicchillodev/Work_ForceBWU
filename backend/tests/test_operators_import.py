@@ -177,3 +177,16 @@ def test_import_team_column_unknown_team_is_row_error(client):
     assert body["imported"] == 1
     assert body["errors"] == ["riga 2: team inesistente: Marketing"]
     assert [o["name"] for o in client.get("/api/operators").json()] == ["Anna Bianchi"]
+
+
+def test_import_normalizes_skill_case_and_spaces(client):
+    res = post_csv(client, "nome,cognome,daily_hours,skill\nMario,Rossi,8, English \n")
+    assert res.json() == {"imported": 1, "errors": []}
+    assert client.get("/api/operators").json()[0]["skills"] == ["english"]
+
+
+def test_create_and_update_normalize_skills(client):
+    op = make_operator(client, skills=["English", "  FRENCH "])
+    assert op["skills"] == ["english", "french"]
+    body = {k: v for k, v in op.items() if k not in ("id", "weekly_hours")} | {"skills": [" English"]}
+    assert client.put(f"/api/operators/{op['id']}", json=body).json()["skills"] == ["english"]

@@ -197,8 +197,8 @@ PRODUCT.md           product and design principles
 
 - The user interface, the assistant's answers and the API error messages are in Italian.
   The CSV column names are Italian too.
-- Coverage can require one skill today: `english`, in lowercase. An operator whose skill is
-  written differently (for example `English`) does not count as skilled.
+- Coverage can require one skill today: `english`. Skills are compared without telling
+  uppercase from lowercase and without surrounding spaces, so `English` counts as `english`.
 - Data lives in `backend/workforce.db`, a SQLite file that is not committed.
 - The assistant's API key is stored in plain text in that database. It is never sent back to
   the browser.
