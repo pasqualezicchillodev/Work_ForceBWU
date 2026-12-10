@@ -33,5 +33,6 @@ heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes 
   or 26.12.1. `npm` warns on older versions.
 - Frontend tooling on Vite 7, Vitest 5 and React Router 7; `npm audit` reports no
   vulnerabilities.
+- CI actions pinned to full commit SHAs.
 
 [Unreleased]: https://github.com/pasqualezicchillodev/Work_ForceBWU/commits/develop
