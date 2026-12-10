@@ -23,6 +23,11 @@ heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes 
 - AI assistant (Anthropic, OpenAI-compatible or Google Gemini, with your own API key) that
   reads the data and proposes changes you confirm.
 
+### Changed
+
+- The Inter font is now bundled with the app (`@fontsource/inter`, SIL Open Font License 1.1)
+  instead of being downloaded from Google Fonts.
+
 ### Security
 
 - Requires a Node.js release with the Node2Shell fix (CVE-2026-111497): 22.23.4, 24.22.1
