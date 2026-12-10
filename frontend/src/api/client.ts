@@ -1,11 +1,20 @@
 import { apiErrorMessage } from "../lib/apiError";
+import { getLang } from "../lib/i18n";
 
 const API = "http://localhost:8000/api";
 
-export async function api<T>(path: string, opts?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
-    headers: { "Content-Type": "application/json" },
+/** fetch verso l'API con la lingua corrente: il backend risponde in quella lingua. */
+export function apiFetch(path: string, opts: RequestInit = {}): Promise<Response> {
+  return fetch(`${API}${path}`, {
     ...opts,
+    headers: { "Accept-Language": getLang(), ...opts.headers },
+  });
+}
+
+export async function api<T>(path: string, opts: RequestInit = {}): Promise<T> {
+  const res = await apiFetch(path, {
+    ...opts,
+    headers: { "Content-Type": "application/json", ...opts.headers },
   });
   if (!res.ok) throw new Error(apiErrorMessage(await res.text()));
   return res.status === 204 ? (undefined as T) : res.json();

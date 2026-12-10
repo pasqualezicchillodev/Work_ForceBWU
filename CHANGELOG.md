@@ -22,6 +22,9 @@ heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes 
 - Manual shift editing checked against the same rules, and plan extension by whole weeks.
 - AI assistant (Anthropic, OpenAI-compatible or Google Gemini, with your own API key) that
   reads the data and proposes changes you confirm.
+- Interface in Italian and English: the browser language picks the first one, an IT/EN
+  switch in the top bar changes it, and the choice is saved. Dates follow the language, and
+  every API request carries an `Accept-Language` header.
 - API error messages and assistant answers in Italian or English, chosen by the `Accept-Language` request header (Italian by default).
 
 ### Fixed

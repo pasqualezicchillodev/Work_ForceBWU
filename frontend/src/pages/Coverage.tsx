@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, Coverage, Team } from "../api/client";
+import { api, apiFetch, Coverage, Team } from "../api/client";
 import {
   Alert,
   Button,
@@ -9,17 +9,11 @@ import {
   PageScroll,
   Select,
 } from "../components/ui";
+import { dowName } from "../lib/format";
+import { getLang, useT } from "../lib/i18n";
 import { dowIndex, serviceWindow } from "../lib/planMath";
 
-const DAYS: [number, string][] = [
-  [0, "Lunedì"],
-  [1, "Martedì"],
-  [2, "Mercoledì"],
-  [3, "Giovedì"],
-  [4, "Venerdì"],
-  [5, "Sabato"],
-  [6, "Domenica"],
-];
+const DAYS = [0, 1, 2, 3, 4, 5, 6];
 
 function datesBetween(from: string, to: string, weekdays: number[]): string[] {
   const out: string[] = [];
@@ -46,6 +40,7 @@ function pad(h: number) {
 }
 
 export default function CoveragePage() {
+  const t = useT();
   const [teams, setTeams] = useState<Team[]>([]);
   const [rows, setRows] = useState<Coverage[]>([]);
   const [teamId, setTeamId] = useState(0);
@@ -77,7 +72,7 @@ export default function CoveragePage() {
     if (teamId) load(teamId);
   }, [teamId]);
 
-  const team = teams.find((t) => t.id === teamId);
+  const team = teams.find((tm) => tm.id === teamId);
   const { h0, h1 } = serviceWindow(team ? [team] : []);
   const rangeFrom = form.from || (rows[0]?.date ?? "");
   const rangeTo = form.to || (rows[rows.length - 1]?.date ?? "");
@@ -91,7 +86,7 @@ export default function CoveragePage() {
     for (let h = h0; h < h1; h++) hours.push(h);
 
     return hours.map((hour) => {
-      const cells = DAYS.map(([dow]) => {
+      const cells = DAYS.map((dow) => {
         const matching = inRange.filter(
           (r) => r.hour === hour && dowIndex(r.date) === dow,
         );
@@ -167,7 +162,7 @@ export default function CoveragePage() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("http://localhost:8000/api/coverage/import", {
+      const res = await apiFetch("/coverage/import", {
         method: "POST",
         body: fd,
       });
@@ -191,14 +186,12 @@ export default function CoveragePage() {
     <PageScroll className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-neutral-900">Coperture minime</h1>
-          <p className="mt-0.5 text-sm text-neutral-500">
-            Matrice settimanale e applicazione in blocco
-          </p>
+          <h1 className="text-xl font-semibold text-neutral-900">{t("coverage.title")}</h1>
+          <p className="mt-0.5 text-sm text-neutral-500">{t("coverage.subtitle")}</p>
         </div>
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-surface px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
           <Icon name="upload" size={14} />
-          Importa forecast
+          {t("coverage.importForecast")}
           <input
             type="file"
             accept=".csv"
@@ -216,25 +209,25 @@ export default function CoveragePage() {
       {error && <Alert tone="danger">{error}</Alert>}
       {importResult && (
         <p className="text-xs text-neutral-600">
-          Importate {importResult.imported} righe
+          {t("import.done", { n: importResult.imported })}
           {importResult.errors.length > 0 &&
-            ` — errori: ${importResult.errors.join("; ")}`}
+            t("import.errors", { errors: importResult.errors.join("; ") })}
         </p>
       )}
 
       <div className="flex items-start gap-5">
         <div className="min-w-0 flex-1 space-y-3">
           <label className="block max-w-xs text-xs text-neutral-600">
-            Team
+            {t("common.team")}
             <Select
               className="mt-1"
               value={teamId}
               onChange={(e) => setTeamId(Number(e.target.value))}
             >
-              <option value={0}>Team…</option>
-              {teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
+              <option value={0}>{t("coverage.teamPlaceholder")}</option>
+              {teams.map((tm) => (
+                <option key={tm.id} value={tm.id}>
+                  {tm.name}
                 </option>
               ))}
             </Select>
@@ -250,18 +243,18 @@ export default function CoveragePage() {
                 }}
               >
                 <div className="border-b border-neutral-200 bg-neutral-50 px-2 py-2 font-medium text-neutral-500">
-                  Ora
+                  {t("common.hour")}
                 </div>
-                {DAYS.map(([, label]) => (
+                {DAYS.map((d) => (
                   <div
-                    key={label}
+                    key={d}
                     className="border-b border-l border-neutral-200 bg-neutral-50 px-1 py-2 text-center font-medium text-neutral-500"
                   >
-                    {label.slice(0, 3)}
+                    {dowName(d)}
                   </div>
                 ))}
                 <div className="border-b border-l border-neutral-200 bg-neutral-50 px-1 py-2 text-center font-medium text-neutral-500">
-                  Bil.
+                  {t("coverage.bilShort")}
                 </div>
 
                 {matrix.map((row) => (
@@ -270,7 +263,7 @@ export default function CoveragePage() {
                       {pad(row.hour)}:00
                     </div>
                     {row.cells.map((cell, dow) => {
-                      const t = tint(cell.value);
+                      const tone = tint(cell.value);
                       const closed = team?.service_hours[
                         ["mon", "tue", "wed", "thu", "fri", "sat", "sun"][dow]
                       ] == null;
@@ -286,7 +279,7 @@ export default function CoveragePage() {
                               requiredSkill: cell.skill || form.requiredSkill,
                             });
                           }}
-                          className={`border-b border-l border-neutral-100 px-1 py-1.5 text-center tabular-nums ${t.bg} ${t.fg} ${
+                          className={`border-b border-l border-neutral-100 px-1 py-1.5 text-center tabular-nums ${tone.bg} ${tone.fg} ${
                             closed ? "cursor-default opacity-40" : "hover:ring-2 hover:ring-inset hover:ring-brand-400"
                           }`}
                         >
@@ -307,10 +300,10 @@ export default function CoveragePage() {
           )}
 
           {editing && (
-            <Card title={`Modifica ${DAYS[editing.dow][1]} ${pad(editing.hour)}:00`}>
+            <Card title={t("coverage.edit", { day: dowName(editing.dow, true), hour: pad(editing.hour) })}>
               <div className="flex flex-wrap items-end gap-3">
                 <label className="text-xs text-neutral-600">
-                  Richiesti
+                  {t("common.required")}
                   <Input
                     type="number"
                     min={0}
@@ -322,7 +315,7 @@ export default function CoveragePage() {
                   />
                 </label>
                 <label className="text-xs text-neutral-600">
-                  Bilingue
+                  {t("common.bilingual")}
                   <Input
                     type="number"
                     min={0}
@@ -337,29 +330,30 @@ export default function CoveragePage() {
                   />
                 </label>
                 <Button size="sm" onClick={() => applyCell(editing.hour, editing.dow)}>
-                  Applica alle date
+                  {t("coverage.applyDates")}
                 </Button>
                 <Button
                   size="sm"
                   variant="secondary"
                   onClick={() => setEditing(null)}
                 >
-                  Annulla
+                  {t("common.cancel")}
                 </Button>
               </div>
               <p className="mt-2 text-[11px] text-neutral-500">
-                Aggiorna tutte le date {DAYS[editing.dow][1].toLowerCase()} nel range
-                Dal–Al.
+                {t("coverage.cellHint", {
+                  day: getLang() === "it" ? dowName(editing.dow, true).toLowerCase() : dowName(editing.dow, true),
+                })}
               </p>
             </Card>
           )}
         </div>
 
         {teamId > 0 && (
-          <Card title="Applica in blocco" className="w-[300px] shrink-0">
+          <Card title={t("coverage.bulk")} className="w-[300px] shrink-0">
             <div className="space-y-3">
               <label className="block text-xs text-neutral-600">
-                Dal
+                {t("common.from")}
                 <Input
                   type="date"
                   className="mt-1"
@@ -368,7 +362,7 @@ export default function CoveragePage() {
                 />
               </label>
               <label className="block text-xs text-neutral-600">
-                Al
+                {t("common.to")}
                 <Input
                   type="date"
                   className="mt-1"
@@ -377,7 +371,7 @@ export default function CoveragePage() {
                 />
               </label>
               <div className="flex flex-wrap gap-1.5">
-                {DAYS.map(([d, l]) => {
+                {DAYS.map((d) => {
                   const on = form.weekdays.includes(d);
                   return (
                     <button
@@ -390,14 +384,14 @@ export default function CoveragePage() {
                           : "bg-neutral-100 text-neutral-600"
                       }`}
                     >
-                      {l.slice(0, 3)}
+                      {dowName(d)}
                     </button>
                   );
                 })}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-xs text-neutral-600">
-                  Dalle
+                  {t("coverage.hourFrom")}
                   <Input
                     type="number"
                     min={0}
@@ -410,7 +404,7 @@ export default function CoveragePage() {
                   />
                 </label>
                 <label className="text-xs text-neutral-600">
-                  Alle
+                  {t("coverage.hourTo")}
                   <Input
                     type="number"
                     min={1}
@@ -423,7 +417,7 @@ export default function CoveragePage() {
                   />
                 </label>
                 <label className="text-xs text-neutral-600">
-                  Richiesti
+                  {t("common.required")}
                   <Input
                     type="number"
                     min={0}
@@ -435,7 +429,7 @@ export default function CoveragePage() {
                   />
                 </label>
                 <label className="text-xs text-neutral-600">
-                  Bilingue
+                  {t("common.bilingual")}
                   <Input
                     type="number"
                     min={0}
@@ -452,7 +446,7 @@ export default function CoveragePage() {
                 onClick={apply}
                 disabled={!form.from || !form.to}
               >
-                Applica al periodo
+                {t("coverage.applyPeriod")}
               </Button>
             </div>
           </Card>

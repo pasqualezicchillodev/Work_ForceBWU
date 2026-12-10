@@ -3,12 +3,14 @@ import { api, Operator, Team } from "../api/client";
 import { Alert, Button, Card, Icon, Input, PageScroll } from "../components/ui";
 import ConfirmDelete from "../components/ConfirmDelete";
 import { teamDeleteWarning } from "../lib/deleteWarning";
-import { initials } from "../lib/format";
+import { dowName, initials } from "../lib/format";
+import { tn, useT } from "../lib/i18n";
 import { DAYS, parseHours } from "../lib/serviceHours";
 
-const emptyHours = () => Object.fromEntries(DAYS.map(([k]) => [k, ""]));
+const emptyHours = () => Object.fromEntries(DAYS.map((k) => [k, ""]));
 
 export default function Teams() {
+  const t = useT();
   const [teams, setTeams] = useState<Team[]>([]);
   const [operators, setOperators] = useState<Operator[]>([]);
   const [name, setName] = useState("");
@@ -49,15 +51,15 @@ export default function Teams() {
     }
   };
 
-  const edit = (t: Team) => {
+  const edit = (team: Team) => {
     setFormOpen(true);
-    setEditingId(t.id);
-    setName(t.name);
+    setEditingId(team.id);
+    setName(team.name);
     setHours(
       Object.fromEntries(
-        DAYS.map(([k]) => [
+        DAYS.map((k) => [
           k,
-          t.service_hours[k] ? `${t.service_hours[k]![0]}-${t.service_hours[k]![1]}` : "",
+          team.service_hours[k] ? `${team.service_hours[k]![0]}-${team.service_hours[k]![1]}` : "",
         ]),
       ),
     );
@@ -67,9 +69,9 @@ export default function Teams() {
     <PageScroll className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-neutral-900">Team</h1>
+          <h1 className="text-xl font-semibold text-neutral-900">{t("common.team")}</h1>
           <p className="mt-0.5 text-sm text-neutral-500">
-            {teams.length} team · orari di servizio e operatori assegnati
+            {tn("count.team", teams.length)} · {t("teams.subtitle")}
           </p>
         </div>
         <Button
@@ -82,7 +84,7 @@ export default function Teams() {
           className="gap-1.5"
         >
           <Icon name="plus" size={14} />
-          Nuovo team
+          {t("teams.new")}
         </Button>
       </div>
 
@@ -90,29 +92,29 @@ export default function Teams() {
 
       <div className="flex items-start gap-5">
         <div className="min-w-0 flex-1 space-y-3">
-          {teams.map((t) => {
-            const assigned = operators.filter((o) => o.team_ids.includes(t.id));
+          {teams.map((team) => {
+            const assigned = operators.filter((o) => o.team_ids.includes(team.id));
             return (
               <div
-                key={t.id}
+                key={team.id}
                 className="rounded-xl border border-neutral-200 bg-surface p-4 shadow-card"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-800">
-                      {initials(t.name)}
+                      {initials(team.name)}
                     </span>
                     <div>
-                      <div className="font-semibold text-neutral-900">{t.name}</div>
+                      <div className="font-semibold text-neutral-900">{team.name}</div>
                       <div className="text-xs text-neutral-500">
-                        {assigned.length} operatori ·{" "}
-                        {DAYS.filter(([k]) => t.service_hours[k]).length} giorni aperti
+                        {tn("teams.operators", assigned.length)} ·{" "}
+                        {tn("teams.openDays", DAYS.filter((k) => team.service_hours[k]).length)}
                       </div>
                     </div>
                   </div>
                   <div className="flex gap-1">
-                    <Button variant="ghost" size="sm" onClick={() => edit(t)}>
-                      Modifica
+                    <Button variant="ghost" size="sm" onClick={() => edit(team)}>
+                      {t("common.edit")}
                     </Button>
                     <Button
                       variant="ghost"
@@ -121,24 +123,24 @@ export default function Teams() {
                       onClick={(e) => {
                         const r = e.currentTarget.getBoundingClientRect();
                         setConfirmDelete({
-                          team: t,
+                          team,
                           assigned: assigned.length,
                           x: r.right - 268,
                           y: r.bottom + 6,
                         });
                       }}
                     >
-                      Elimina
+                      {t("common.delete")}
                     </Button>
                   </div>
                 </div>
 
                 <div className="mt-4 space-y-1.5">
-                  {DAYS.map(([k, label]) => {
-                    const h = t.service_hours[k];
+                  {DAYS.map((k, i) => {
+                    const h = team.service_hours[k];
                     return (
                       <div key={k} className="flex items-center gap-2 text-xs">
-                        <span className="w-8 text-neutral-500">{label}</span>
+                        <span className="w-8 text-neutral-500">{dowName(i)}</span>
                         <div className="relative h-5 flex-1 overflow-hidden rounded bg-neutral-100">
                           {h ? (
                             <div
@@ -156,7 +158,7 @@ export default function Teams() {
                             </div>
                           ) : (
                             <span className="absolute inset-0 flex items-center px-2 text-neutral-400">
-                              Chiuso
+                              {t("teams.closed")}
                             </span>
                           )}
                         </div>
@@ -189,7 +191,7 @@ export default function Teams() {
               y={confirmDelete.y}
               question={
                 <>
-                  Eliminare il team <span className="font-semibold">{confirmDelete.team.name}</span>?
+                  {t("del.teamQ")} <span className="font-semibold">{confirmDelete.team.name}</span>?
                 </>
               }
               detail={teamDeleteWarning(confirmDelete.assigned)}
@@ -205,25 +207,25 @@ export default function Teams() {
             />
           )}
           {teams.length === 0 && (
-            <p className="text-sm text-neutral-500">Nessun team. Creane uno.</p>
+            <p className="text-sm text-neutral-500">{t("teams.none")}</p>
           )}
         </div>
 
         {formOpen && (
           <Card
-            title={editingId ? "Modifica team" : "Nuovo team"}
+            title={editingId ? t("teams.edit") : t("teams.new")}
             className="w-[280px] shrink-0"
           >
             <div className="space-y-3">
               <Input
-                placeholder="Nome team"
+                placeholder={t("teams.name")}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
               <div className="space-y-1.5">
-                {DAYS.map(([k, label]) => (
+                {DAYS.map((k, i) => (
                   <label key={k} className="flex items-center gap-2 text-xs text-neutral-600">
-                    <span className="w-8">{label}</span>
+                    <span className="w-8">{dowName(i)}</span>
                     <Input
                       className="px-2 py-1"
                       placeholder="7-21"
@@ -234,7 +236,7 @@ export default function Teams() {
                 ))}
               </div>
               <Button onClick={save} disabled={!name} className="w-full">
-                {editingId ? "Aggiorna" : "Crea"}
+                {editingId ? t("common.update") : t("common.create")}
               </Button>
             </div>
           </Card>

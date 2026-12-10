@@ -1,4 +1,5 @@
 import { formatDate } from "./format";
+import { t, tn } from "./i18n";
 
 /** Turno che l'estensione di un piano non ha potuto tenere fisso ed è stato cancellato. */
 export interface DroppedShift {
@@ -11,19 +12,16 @@ export interface DroppedShift {
   break_hour?: number | null;
 }
 
-/** Messaggio in chat dopo la conferma di un'azione di R2D2: se l'azione ha
+/** Messaggio in chat dopo la conferma di un'azione dell'assistente: se l'azione ha
  * cancellato turni già presenti (estensione del piano), li elenca. */
 export function actionDoneMessage(label: string, result: unknown): string {
-  const lines = [`✅ Eseguito: ${label}`];
+  const lines = [t("action.done", { label })];
   const dropped = (result as { dropped?: DroppedShift[] } | null)?.dropped;
   if (Array.isArray(dropped) && dropped.length > 0) {
-    const n = dropped.length;
-    lines.push(
-      `⚠️ ${n === 1 ? "1 turno già presente non è stato mantenuto" : `${n} turni già presenti non sono stati mantenuti`}` +
-        " (ore da contratto, team o assenze cambiati):",
-    );
+    lines.push(tn("action.dropped", dropped.length));
     for (const s of dropped) {
-      lines.push(`• ${s.name ?? `Operatore ${s.operator_id}`}, ${formatDate(s.date)}, ${s.start_hour}–${s.end_hour}`);
+      const who = s.name ?? t("action.operatorFallback", { id: s.operator_id });
+      lines.push(`• ${who}, ${formatDate(s.date)}, ${s.start_hour}–${s.end_hour}`);
     }
   }
   return lines.join("\n");

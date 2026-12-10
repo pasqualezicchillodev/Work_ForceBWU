@@ -1,12 +1,7 @@
-export const DAYS: [string, string][] = [
-  ["mon", "Lun"],
-  ["tue", "Mar"],
-  ["wed", "Mer"],
-  ["thu", "Gio"],
-  ["fri", "Ven"],
-  ["sat", "Sab"],
-  ["sun", "Dom"],
-];
+import { dowName } from "./format";
+import { t } from "./i18n";
+
+export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 export type ServiceHours = Record<string, [number, number] | null>;
 
@@ -17,17 +12,17 @@ export function parseHours(
   text: Record<string, string>,
 ): { hours: ServiceHours; error?: undefined } | { error: string; hours?: undefined } {
   const hours: ServiceHours = {};
-  for (const [k, label] of DAYS) {
+  for (const [i, k] of DAYS.entries()) {
+    const label = dowName(i);
     const v = (text[k] ?? "").trim();
     if (!v) {
       hours[k] = null;
       continue;
     }
     const m = v.match(/^(\d{1,2})\s*-\s*(\d{1,2})$/);
-    if (!m) return { error: `${label}: orario «${v}» non valido, usa il formato 9-18` };
+    if (!m) return { error: t("hours.invalid", { day: label, value: v }) };
     const [open, close] = [Number(m[1]), Number(m[2])];
-    if (!(open < close && close <= 24))
-      return { error: `${label}: l'apertura deve precedere la chiusura, entro le 24` };
+    if (!(open < close && close <= 24)) return { error: t("hours.order", { day: label }) };
     hours[k] = [open, close];
   }
   return { hours };

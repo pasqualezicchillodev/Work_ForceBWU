@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { Alert, Button, Card, Input, PageScroll } from "../components/ui";
+import { useT } from "../lib/i18n";
 
 // Come le restituisce il server: la chiave non torna mai, solo se c'è e gli ultimi caratteri.
 interface AssistantSettings {
@@ -30,6 +31,7 @@ const DEFAULT_BASE_URLS: Record<Provider, string> = {
 };
 
 export default function Settings() {
+  const t = useT();
   const [form, setForm] = useState<AssistantForm>({
     provider: "anthropic",
     api_key: "",
@@ -42,7 +44,7 @@ export default function Settings() {
   // ancora in corso nel form
   const [saved, setSaved] = useState<AssistantForm | null>(null);
   const [showKey, setShowKey] = useState(false);
-  const [saveLabel, setSaveLabel] = useState("Salva");
+  const [justSaved, setJustSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -69,8 +71,8 @@ export default function Settings() {
     try {
       applySaved(await put(form));
       setForm((f) => ({ ...f, api_key: "" }));
-      setSaveLabel("Salvato ✓");
-      setTimeout(() => setSaveLabel("Salva"), 2000);
+      setJustSaved(true);
+      setTimeout(() => setJustSaved(false), 2000);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -135,19 +137,17 @@ export default function Settings() {
   return (
     <PageScroll className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Impostazioni</h1>
-        <p className="mt-0.5 text-sm text-neutral-500">
-          Provider e credenziali di R2D2, l&apos;assistente AI
-        </p>
+        <h1 className="text-xl font-semibold text-neutral-900">{t("nav.settings")}</h1>
+        <p className="mt-0.5 text-sm text-neutral-500">{t("settings.subtitle")}</p>
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
       <Card className="max-w-[560px]">
         <div className="space-y-4">
           <div>
-            <div className="mb-2 text-sm font-medium text-neutral-700">Provider</div>
+            <div className="mb-2 text-sm font-medium text-neutral-700">{t("settings.provider")}</div>
             <div className="grid gap-2 sm:grid-cols-3">
-              {providerCard("anthropic", "Anthropic", "Claude · consigliato")}
-              {providerCard("openai", "OpenAI", "o endpoint compatibile")}
+              {providerCard("anthropic", "Anthropic", t("settings.anthropicSub"))}
+              {providerCard("openai", "OpenAI", t("settings.openaiSub"))}
               {providerCard("google", "Google", "Gemini")}
             </div>
           </div>
@@ -157,7 +157,7 @@ export default function Settings() {
               <Input
                 type={showKey ? "text" : "password"}
                 className="flex-1"
-                placeholder={keyHint ? `${keyHint} (salvata)` : "Incolla la API key"}
+                placeholder={keyHint ? t("settings.keySaved", { hint: keyHint }) : t("settings.keyPaste")}
                 value={form.api_key}
                 onChange={(e) => setForm({ ...form, api_key: e.target.value })}
               />
@@ -166,18 +166,16 @@ export default function Settings() {
                 type="button"
                 onClick={() => setShowKey((v) => !v)}
               >
-                {showKey ? "Nascondi" : "Mostra"}
+                {showKey ? t("settings.hide") : t("settings.show")}
               </Button>
               {hasKey && (
                 <Button variant="danger" type="button" onClick={clearKey}>
-                  Rimuovi chiave
+                  {t("settings.removeKey")}
                 </Button>
               )}
             </div>
             <p className="mt-1 text-[11px] text-neutral-500">
-              Salvata in chiaro nel database locale dell&apos;app e mai rimandata al
-              browser. Lascia vuoto per tenere quella già salvata; con
-              &laquo;Rimuovi chiave&raquo; la cancelli e R2D2 smette di funzionare.
+              {t("settings.keyNote")}
             </p>
           </label>
           <label className="block text-sm text-neutral-700">
@@ -190,15 +188,15 @@ export default function Settings() {
             />
           </label>
           <label className="block text-sm text-neutral-700">
-            Modello (opzionale)
+            {t("settings.model")}
             <Input
               className="mt-1"
-              placeholder="default del provider"
+              placeholder={t("settings.modelPlaceholder")}
               value={form.model}
               onChange={(e) => setForm({ ...form, model: e.target.value })}
             />
           </label>
-          <Button onClick={save}>{saveLabel}</Button>
+          <Button onClick={save}>{justSaved ? t("settings.saved") : t("common.save")}</Button>
         </div>
       </Card>
     </PageScroll>

@@ -195,9 +195,10 @@ PRODUCT.md           product and design principles
 
 ## Notes
 
-- The user interface is in Italian. The API error messages and the assistant's answers are in
-  Italian or English, following the `Accept-Language` request header (`en` for English,
-  Italian otherwise). The CSV column names are Italian.
+- The user interface is in Italian or English, chosen from the browser language and the
+  IT/EN switch in the top bar. The API error messages and the assistant's answers follow the
+  same language through the `Accept-Language` request header (`en` for English, Italian
+  otherwise). The CSV column names are Italian.
 - Coverage can require one skill today: `english`. Skills are compared without telling
   uppercase from lowercase and without surrounding spaces, so `English` counts as `english`.
 - Data lives in `backend/workforce.db`, a SQLite file that is not committed.
