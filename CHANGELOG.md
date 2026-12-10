@@ -25,6 +25,8 @@ heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes 
 
 ### Changed
 
+- The Inter font is now bundled with the app (`@fontsource/inter`, SIL Open Font License 1.1)
+  instead of being downloaded from Google Fonts.
 - Removed the unused Vite template files and replaced the Vite favicon with the project's own icon.
 
 ### Security
