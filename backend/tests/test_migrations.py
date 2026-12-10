@@ -67,3 +67,28 @@ def test_upgrade_stops_id_reuse_and_drops_orphans_of_old_deletes(tmp_path, monke
     con.close()
 
     command.downgrade(cfg, BEFORE_AUTOINCREMENT)  # il downgrade deve almeno girare
+
+
+def test_upgrade_normalizes_existing_skills(tmp_path, monkeypatch):
+    db = tmp_path / "skills.db"
+    cfg = alembic_config(monkeypatch, db)
+    command.upgrade(cfg, "87c4bb53e297")
+    con = sqlite3.connect(db)
+    con.executescript("""
+        INSERT INTO teams (id, name, service_hours) VALUES (1, 'A', '{}');
+        INSERT INTO operators (id, name, daily_hours, max_days_per_week, overtime_allowed, skills, team_ids)
+            VALUES (1, 'Anna', 8, 5, 0, '["English", " french "]', '[]'), (2, 'Bruno', 8, 5, 0, '[]', '[]');
+        INSERT INTO coverage_requirements (id, team_id, date, hour, required, required_skill, skill)
+            VALUES (1, 1, '2027-01-04', 9, 1, 1, ' English');
+    """)
+    con.commit()
+    con.close()
+
+    command.upgrade(cfg, "head")
+
+    con = sqlite3.connect(db)
+    skills = [json.loads(s) for (s,) in con.execute("SELECT skills FROM operators ORDER BY id")]
+    assert skills == [["english", "french"], []]
+    assert con.execute("SELECT skill FROM coverage_requirements").fetchall() == [("english",)]
+    con.close()
+    command.downgrade(cfg, "87c4bb53e297")  # i dati restano normalizzati

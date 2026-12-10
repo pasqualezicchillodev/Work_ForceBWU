@@ -23,6 +23,9 @@ heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes 
 - AI assistant (Anthropic, OpenAI-compatible or Google Gemini, with your own API key) that
   reads the data and proposes changes you confirm.
 
+### Fixed
+
+- Skills are saved in lowercase without surrounding spaces, so an operator with `English` now counts as skilled; a migration fixes existing data.
 ### Changed
 
 - The Inter font is now bundled with the app (`@fontsource/inter`, SIL Open Font License 1.1)

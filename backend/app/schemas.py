@@ -34,6 +34,11 @@ class TeamOut(TeamBase):
     id: int
 
 
+def normalize_skill(skill: str) -> str:
+    """Unico punto di normalizzazione delle skill: «English » e «english» sono la stessa."""
+    return skill.strip().lower()
+
+
 class OperatorIn(BaseModel):
     name: str
     daily_hours: Literal[4, 6, 8] = 8
@@ -41,6 +46,11 @@ class OperatorIn(BaseModel):
     overtime_allowed: bool = False
     skills: list[str] = []
     team_ids: list[int] = []
+
+    @field_validator("skills")
+    @classmethod
+    def _normalize_skills(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(s for s in map(normalize_skill, v) if s))
 
 
 class TeamAssignIn(BaseModel):
@@ -109,6 +119,11 @@ class CoverageIn(BaseModel):
     required: int = Field(ge=0)
     required_skill: int = Field(default=0, ge=0)
     skill: str = "english"
+
+    @field_validator("skill")
+    @classmethod
+    def _normalize_skill(cls, v: str) -> str:
+        return normalize_skill(v) or "english"
 
 
 class CoverageOut(CoverageIn):
