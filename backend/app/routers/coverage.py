@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.csv_upload import read_csv_upload
 from app.db import get_db
+from app.i18n import t
 from app.models import CoverageRequirement, Team
 from app.schemas import CoverageIn, CoverageOut
 
@@ -46,7 +47,7 @@ def list_coverage(team_id: int | None = None, date_from: Date | None = None,
 @router.post("", response_model=CoverageOut)
 def set_coverage(data: CoverageIn, db: Session = Depends(get_db)):
     if not db.get(Team, data.team_id):
-        raise HTTPException(404, "Team non trovato")
+        raise HTTPException(404, t("team_not_found"))
     row = upsert(db, data)
     db.commit()
     db.refresh(row)
@@ -57,7 +58,7 @@ def set_coverage(data: CoverageIn, db: Session = Depends(get_db)):
 def delete_coverage(coverage_id: int, db: Session = Depends(get_db)):
     row = db.get(CoverageRequirement, coverage_id)
     if not row:
-        raise HTTPException(404, "Riga non trovata")
+        raise HTTPException(404, t("row_not_found"))
     db.delete(row)
     db.commit()
 
@@ -71,7 +72,7 @@ async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
         try:
             team_id = teams.get(row["team"].strip())
             if team_id is None:
-                raise ValueError(f"team '{row['team']}' inesistente")
+                raise ValueError(t("csv_team_unknown", team=row["team"]))
             hour = int(row["fascia"].split(":")[0])
             data = CoverageIn(
                 team_id=team_id,
@@ -83,6 +84,6 @@ async def import_csv(file: UploadFile, db: Session = Depends(get_db)):
             upsert(db, data)
             imported += 1
         except (KeyError, ValueError, AttributeError, TypeError) as e:
-            errors.append(f"riga {n}: {e}")
+            errors.append(t("csv_row", n=n, error=e))
     db.commit()
     return {"imported": imported, "errors": errors}

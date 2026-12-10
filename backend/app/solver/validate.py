@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import timedelta
 
+from app.i18n import t
 from app.solver.catalog import BREAK_DURATIONS, BREAK_OFFSETS, worked_hours
 from app.solver.engine import contract_days_by_week, is_absent, iso_weeks
 
@@ -15,7 +16,7 @@ def validate_assignments(assignments, operators, absences, coverage, rules, cata
         if a.operator_id not in ops:
             violations.append({"code": "unknown_operator", "operator_id": a.operator_id,
                                "date": a.date.isoformat(), "severity": "error",
-                               "detail": "operatore inesistente o non incluso nel piano"})
+                               "detail": t("x_unknown_operator")})
     assignments = [a for a in assignments if a.operator_id in ops]
 
     by_op_date = defaultdict(list)
@@ -26,33 +27,33 @@ def validate_assignments(assignments, operators, absences, coverage, rules, cata
         if len(lst) > 1:
             violations.append({"code": "double_booking", "operator_id": oid,
                                "date": d.isoformat(), "severity": "error",
-                               "detail": f"{len(lst)} turni nello stesso giorno"})
+                               "detail": t("x_double_booking", n=len(lst))})
 
     for a in assignments:
         op = ops[a.operator_id]
         if a.team_id not in op.team_ids:
             violations.append({"code": "not_eligible", "operator_id": op.id,
                                "date": a.date.isoformat(), "severity": "error",
-                               "detail": f"team {a.team_id} non abilitato"})
+                               "detail": t("x_not_eligible", team=a.team_id)})
         if is_absent(op.id, a.date, a.start_hour, a.end_hour, absences):
             violations.append({"code": "absence_conflict", "operator_id": op.id,
                                "date": a.date.isoformat(), "severity": "error",
-                               "detail": "turno in periodo di assenza"})
+                               "detail": t("x_absence_conflict")})
         worked = worked_hours(a)
         if worked != op.daily_hours:
             violations.append({"code": "duration_mismatch", "operator_id": op.id,
                                "date": a.date.isoformat(), "severity": "error",
-                               "detail": f"ore lavorate {worked}h ≠ {op.daily_hours}h previste"})
+                               "detail": t("x_duration", worked=worked, expected=op.daily_hours)})
         needs_break = op.daily_hours in BREAK_DURATIONS
         if needs_break and (a.break_hour is None
                             or (a.break_hour - a.start_hour) not in BREAK_OFFSETS):
             violations.append({"code": "break_invalid", "operator_id": op.id,
                                "date": a.date.isoformat(), "severity": "error",
-                               "detail": "turno da 8h senza pausa valida (dopo 3, 4 o 5 ore)"})
+                               "detail": t("x_break_8h")})
         if not needs_break and a.break_hour is not None:
             violations.append({"code": "break_invalid", "operator_id": op.id,
                                "date": a.date.isoformat(), "severity": "error",
-                               "detail": "pausa non prevista per questa durata"})
+                               "detail": t("x_break_none")})
 
     # limiti settimanali
     by_op_week = defaultdict(list)
@@ -65,11 +66,11 @@ def validate_assignments(assignments, operators, absences, coverage, rules, cata
             if op.overtime_allowed:
                 violations.append({"code": "overtime_day", "operator_id": oid,
                                    "date": min(days).isoformat(), "severity": "warning",
-                                   "detail": f"straordinario: {len(days)} giorni (max ordinario {op.max_days_per_week})"})
+                                   "detail": t("x_overtime", n=len(days), max=op.max_days_per_week)})
             else:
                 violations.append({"code": "week_days_limit", "operator_id": oid,
                                    "date": min(days).isoformat(), "severity": "error",
-                                   "detail": f"{len(days)} giorni > max {op.max_days_per_week}"})
+                                   "detail": t("x_week_days", n=len(days), max=op.max_days_per_week)})
 
     # ore da contratto: giorni lavorati < giorni dovuti nella settimana
     if catalog:
@@ -83,14 +84,14 @@ def validate_assignments(assignments, operators, absences, coverage, rules, cata
                 if done < due:
                     violations.append({"code": "contract_days", "operator_id": op.id,
                                        "date": wdates[0].isoformat(), "severity": "error",
-                                       "detail": f"{done} giorni < {due} da contratto"})
+                                       "detail": t("x_contract_days", done=done, due=due)})
                 # H4 del solver: giorni di riposo minimi, solo nelle settimane piene
                 rest = rules["min_rest_days_per_week"]
                 if len(wdates) == 7 and done > 7 - rest:
                     violations.append({"code": "rest_days", "operator_id": op.id,
                                        "date": wdates[0].isoformat(),
                                        "severity": "warning" if op.overtime_allowed else "error",
-                                       "detail": f"{done} giorni lavorati: servono almeno {rest} giorni di riposo"})
+                                       "detail": t("x_rest_days", done=done, rest=rest)})
 
     # riposo tra turni consecutivi
     min_rest = rules["min_rest_hours_between_shifts"]
@@ -104,7 +105,7 @@ def validate_assignments(assignments, operators, absences, coverage, rules, cata
                 if 24 - prev.end_hour + cur.start_hour < min_rest:
                     violations.append({"code": "rest_violation", "operator_id": oid,
                                        "date": cur.date.isoformat(), "severity": "error",
-                                       "detail": f"riposo {24 - prev.end_hour + cur.start_hour}h < {min_rest}h"})
+                                       "detail": t("x_rest_hours", hours=24 - prev.end_hour + cur.start_hour, min=min_rest)})
 
     # buchi copertura
     gaps = []

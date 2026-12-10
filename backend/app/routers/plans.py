@@ -5,6 +5,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.i18n import t
 from app.models import Absence, Assignment, CoverageRequirement, Operator, Plan, Team
 from app.rules import PlanRules
 from app.schemas import (AbsencePeriod, AssignmentIn, AssignmentOut, CoverageIn, PlanExtendIn,
@@ -20,7 +21,7 @@ router = APIRouter(prefix="/api/plans", tags=["plans"])
 def get_plan_or_404(db: Session, plan_id: int) -> Plan:
     plan = db.get(Plan, plan_id)
     if not plan:
-        raise HTTPException(404, "Piano non trovato")
+        raise HTTPException(404, t("plan_not_found"))
     return plan
 
 
@@ -36,7 +37,7 @@ def _check(model: type[BaseModel], data, what: str, fix: str) -> None:
             reason = str(err["ctx"]["error"])
         else:
             reason = f"{field}: {err['msg']}" if field else err["msg"]
-        raise HTTPException(422, f"{what} ({reason}): {fix}")
+        raise HTTPException(422, t("plan_check", what=what, reason=reason, fix=fix))
 
 
 def plan_rules(plan: Plan) -> dict:
@@ -44,17 +45,17 @@ def plan_rules(plan: Plan) -> dict:
     ignorate quelle non più usate (es. weight_stability dei piani vecchi)."""
     stored = plan.rules if isinstance(plan.rules, dict) else {}
     known = {k: v for k, v in stored.items() if k in PlanRules.model_fields}
-    _check(PlanRules, known, f"Regole del piano «{plan.name}» non valide",
-           "il piano non si può modificare, eliminalo e ricrealo")
+    _check(PlanRules, known, t("plan_rules_invalid", name=plan.name),
+           t("plan_rules_fix"))
     return PlanRules.model_validate(known).model_dump()
 
 
 def load_solver_inputs(db: Session, plan: Plan):
     rules = plan_rules(plan)
     teams = db.query(Team).filter(Team.id.in_(plan.team_ids)).all()
-    for t in teams:
-        _check(TeamIn, {"name": t.name, "service_hours": t.service_hours or {}},
-               f"Orario di servizio del team «{t.name}» non valido", "correggilo nella pagina Team")
+    for team in teams:
+        _check(TeamIn, {"name": team.name, "service_hours": team.service_hours or {}},
+               t("team_hours_invalid", name=team.name), t("team_hours_fix"))
     operators = [
         OperatorData(o.id, o.name, o.daily_hours, o.max_days_per_week,
                      o.overtime_allowed, tuple(o.skills), tuple(o.team_ids))
@@ -64,8 +65,8 @@ def load_solver_inputs(db: Session, plan: Plan):
     names = {o.id: o.name for o in operators}
     rows = db.query(Absence).filter(Absence.operator_id.in_(list(names))).all()
     for a in rows:
-        _check(AbsencePeriod, a, f"Assenza di «{names[a.operator_id]}» dal {a.start_date.isoformat()} non valida",
-               "eliminala e reinseriscila nella pagina Assenze")
+        _check(AbsencePeriod, a, t("absence_invalid", name=names[a.operator_id], start=a.start_date.isoformat()),
+               t("absence_fix"))
     absences = [AbsenceData(a.operator_id, a.start_date, a.end_date, a.start_hour, a.end_hour)
                 for a in rows]
     coverage = [CoverageData(c.team_id, c.date, c.hour, c.required, c.required_skill, c.skill)
@@ -165,8 +166,7 @@ def solve_and_store(db: Session, plan: Plan, pinned=()) -> dict:
                         period=(plan.start_date, plan.end_date))
     if result.status == "INFEASIBLE":
         db.rollback()  # niente a metà (es. end_date spostata da extend_plan)
-        raise HTTPException(422, "Impossibile generare i turni rispettando le ore da contratto: "
-                                 "controlla giorni di apertura dei team, assenze e regole di riposo")
+        raise HTTPException(422, t("plan_infeasible"))
     db.query(Assignment).filter_by(plan_id=plan.id).delete()
     for a in result.assignments:
         db.add(Assignment(plan_id=plan.id, operator_id=a.operator_id, team_id=a.team_id,

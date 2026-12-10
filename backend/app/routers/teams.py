@@ -3,6 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.i18n import t
 from app.models import Assignment, CoverageRequirement, Operator, Plan, Team
 from app.routers.plans import refresh_solved_plans_alerts
 from app.schemas import TeamIn, TeamOut
@@ -13,7 +14,7 @@ router = APIRouter(prefix="/api/teams", tags=["teams"])
 def get_or_404(db: Session, team_id: int) -> Team:
     team = db.get(Team, team_id)
     if not team:
-        raise HTTPException(404, "Team non trovato")
+        raise HTTPException(404, t("team_not_found"))
     return team
 
 
@@ -26,7 +27,7 @@ def check_teams_exist(db: Session, team_ids) -> None:
     found = {tid for (tid,) in db.query(Team.id).filter(Team.id.in_(valid))}
     missing = set(team_ids) - found
     if missing:
-        raise HTTPException(404, f"Team non trovati: {sorted(missing)}")
+        raise HTTPException(404, t("teams_not_found", ids=sorted(missing)))
 
 
 def commit_unique_name(db: Session):
@@ -35,7 +36,7 @@ def commit_unique_name(db: Session):
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(409, "Team già esistente")
+        raise HTTPException(409, t("team_exists"))
 
 
 @router.get("", response_model=list[TeamOut])
