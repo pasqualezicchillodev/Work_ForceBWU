@@ -41,3 +41,39 @@ export function resolveDoubts(parts: DoubtPart[], choices: DoubtChoice[]) {
 export function candidateLabel(doubt: NameDoubt, c: { id: number; name: string }): string {
   return doubt.candidates.filter((x) => x.name === c.name).length > 1 ? `${c.name} (id ${c.id})` : c.name;
 }
+
+/** Un messaggio della chat. `content` è ciò che torna al backend (con i segnaposto); `display`,
+ * se c'è, è ciò che si legge; `ignored` sono le parole dichiarate «non è un operatore» per
+ * questo messaggio soltanto. */
+export interface ChatMsg {
+  role: "user" | "assistant";
+  content: string;
+  display?: string;
+  ignored?: string[];
+}
+
+/** I messaggi come li vuole /assistant/chat. */
+export function toRequest(messages: ChatMsg[]) {
+  return messages.map(({ role, content, ignored }) => ({ role, content, ignored_words: ignored ?? [] }));
+}
+
+export function dropAt(messages: ChatMsg[], index: number): ChatMsg[] {
+  return messages.filter((_, i) => i !== index);
+}
+
+/** Il messaggio dubbio esce dalla sua posizione e quello risolto va in fondo: il backend cerca
+ * i dubbi solo nell'ultimo messaggio, e ciò che è arrivato nel frattempo resta. */
+export function replaceDoubtful(messages: ChatMsg[], index: number, resolved: ChatMsg): ChatMsg[] {
+  return [...dropAt(messages, index), resolved];
+}
+
+/** Salva il messaggio come il backend l'ha mascherato, tenendo a schermo il testo scritto. */
+export function saveMasked(messages: ChatMsg[], index: number, masked: string): ChatMsg[] {
+  if (!masked || !messages[index]) return messages;
+  return messages.map((m, i) => (i === index ? { ...m, content: masked, display: m.display ?? m.content } : m));
+}
+
+/** Il testo da rimettere nella casella con «Modifica messaggio», senza perdere una bozza. */
+export function editedInput(original: string, draft: string): string {
+  return draft.trim() ? `${original} ${draft}` : original;
+}

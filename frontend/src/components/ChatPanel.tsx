@@ -8,12 +8,21 @@ import {
 import { api } from "../api/client";
 import { actionDoneMessage } from "../lib/actionResult";
 import { tryT, useT } from "../lib/i18n";
-import { DoubtChoice, DoubtPart, NameDoubt, candidateLabel, resolveDoubts } from "../lib/nameDoubts";
+import {
+  ChatMsg,
+  DoubtChoice,
+  DoubtPart,
+  NameDoubt,
+  candidateLabel,
+  dropAt,
+  editedInput,
+  replaceDoubtful,
+  resolveDoubts,
+  saveMasked,
+  toRequest,
+} from "../lib/nameDoubts";
 import { PendingAction, pendingFields } from "../lib/pendingAction";
 import { Alert, Button, Icon, Input } from "./ui";
-
-/** `content` è ciò che torna al backend (con i segnaposto); `display`, se c'è, è ciò che si legge. */
-interface Msg { role: "user" | "assistant"; content: string; display?: string }
 
 /** Nome leggibile di un'azione dell'assistente; uno strumento sconosciuto resta com'è. */
 const actionLabel = (tool: string) => tryT(`tool.${tool}`) ?? tool;
@@ -110,13 +119,17 @@ export default function ChatPanel({
   setLayout: (update: (l: ChatLayout) => ChatLayout) => void;
 }) {
   const t = useT();
-  const [messages, setMessages] = useState<Msg[]>([]);
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [pending, setPending] = useState<PendingAction[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [resolving, setResolving] = useState<number | null>(null);
-  const [doubt, setDoubt] = useState<{ parts: DoubtPart[]; choices: (DoubtChoice | undefined)[] } | null>(null);
-  const [ignored, setIgnored] = useState<string[]>([]);
+  // `index`: posizione del messaggio dubbio, che può non essere più l'ultimo
+  const [doubt, setDoubt] = useState<{
+    parts: DoubtPart[];
+    choices: (DoubtChoice | undefined)[];
+    index: number;
+  } | null>(null);
   const { open, mode } = layout;
   const setOpen = (v: boolean) => setLayout((l) => ({ ...l, open: v }));
   const [, rerender] = useState(0);
@@ -133,7 +146,7 @@ export default function ChatPanel({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView();
-  }, [messages, pending, open, mode]);
+  }, [messages, pending, doubt, open, mode]);
 
   // al resize del browser ricalcola i limiti di pannello e finestra
   useEffect(() => {
@@ -142,26 +155,28 @@ export default function ChatPanel({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const submit = async (next: Msg[], ignoredWords: string[]) => {
+  const submit = async (next: ChatMsg[]) => {
+    const index = next.length - 1;
     setBusy(true);
     try {
       const res = await api<{
         reply: string;
         reply_masked: string;
+        user_masked: string;
         pending_actions: PendingAction[];
         name_doubts: DoubtPart[];
       }>("/assistant/chat", {
         method: "POST",
-        body: JSON.stringify({
-          messages: next.map(({ role, content }) => ({ role, content })),
-          ignored_words: ignoredWords,
-        }),
+        body: JSON.stringify({ messages: toRequest(next) }),
       });
       if (res.name_doubts.length > 0) {
-        setDoubt({ parts: res.name_doubts, choices: [] });
+        setDoubt({ parts: res.name_doubts, choices: [], index });
         return;
       }
-      setMessages((m) => [...m, { role: "assistant", content: res.reply_masked, display: res.reply }]);
+      setMessages((m) => [
+        ...saveMasked(m, index, res.user_masked),
+        { role: "assistant", content: res.reply_masked, display: res.reply },
+      ]);
       setPending((p) => [...p, ...res.pending_actions]);
     } catch (e) {
       setMessages((m) => [
@@ -178,7 +193,7 @@ export default function ChatPanel({
     const next = [...messages, { role: "user" as const, content: input }];
     setMessages(next);
     setInput("");
-    void submit(next, ignored);
+    void submit(next);
   };
 
   const choose = (index: number, choice: DoubtChoice) => {
@@ -191,17 +206,22 @@ export default function ChatPanel({
       return;
     }
     const done = resolveDoubts(doubt.parts, choices as DoubtChoice[]);
-    const allIgnored = [...ignored, ...done.ignored];
-    const next = [...messages.slice(0, -1), { role: "user" as const, content: done.content, display: done.display }];
+    const next = replaceDoubtful(messages, doubt.index, {
+      role: "user",
+      content: done.content,
+      display: done.display,
+      ignored: done.ignored,
+    });
     setDoubt(null);
-    setIgnored(allIgnored);
     setMessages(next);
-    void submit(next, allIgnored);
+    void submit(next);
   };
 
   const editMessage = () => {
-    setInput(messages[messages.length - 1].content);
-    setMessages((m) => m.slice(0, -1));
+    if (!doubt) return;
+    const m = messages[doubt.index];
+    setInput(editedInput(m.display ?? m.content, input));
+    setMessages(dropAt(messages, doubt.index));
     setDoubt(null);
   };
 
@@ -319,7 +339,7 @@ export default function ChatPanel({
               <Button
                 variant="primary"
                 size="sm"
-                disabled={resolving !== null}
+                disabled={resolving !== null || doubt !== null}
                 onClick={() => resolve(a, true)}
               >
                 {t("chat.confirm")}
@@ -327,7 +347,7 @@ export default function ChatPanel({
               <Button
                 variant="danger"
                 size="sm"
-                disabled={resolving !== null}
+                disabled={resolving !== null || doubt !== null}
                 onClick={() => resolve(a, false)}
               >
                 {t("chat.reject")}
