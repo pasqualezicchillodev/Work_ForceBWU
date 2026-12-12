@@ -173,6 +173,9 @@ const IT = {
   "settings.anthropicSub": "Claude · consigliato",
   "settings.openaiSub": "o endpoint compatibile",
   "settings.keySaved": "{hint} (salvata)",
+  "settings.keyEnvHint": "{hint} (da variabile d'ambiente)",
+  "settings.keyEnvNote":
+    "La chiave arriva dalla variabile d'ambiente WORKFORCE_API_KEY e da qui non si può modificare né rimuovere. Per cambiarla, modifica la variabile e riavvia il backend.",
   "settings.keyPaste": "Incolla la API key",
   "settings.hide": "Nascondi",
   "settings.show": "Mostra",
@@ -467,6 +470,9 @@ const EN: Record<Key, string> = {
   "settings.anthropicSub": "Claude · recommended",
   "settings.openaiSub": "or compatible endpoint",
   "settings.keySaved": "{hint} (saved)",
+  "settings.keyEnvHint": "{hint} (from environment variable)",
+  "settings.keyEnvNote":
+    "The key comes from the WORKFORCE_API_KEY environment variable and cannot be changed or removed here. To change it, edit the variable and restart the backend.",
   "settings.keyPaste": "Paste the API key",
   "settings.hide": "Hide",
   "settings.show": "Show",

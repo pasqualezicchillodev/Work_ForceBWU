@@ -10,6 +10,7 @@ interface AssistantSettings {
   model: string;
   has_key: boolean;
   api_key_hint: string;
+  key_source: "env" | "db" | "";
 }
 
 // Quello che si invia: api_key vuota vuol dire "tieni quella già salvata";
@@ -40,6 +41,8 @@ export default function Settings() {
   });
   const [keyHint, setKeyHint] = useState("");
   const [hasKey, setHasKey] = useState(false);
+  // con WORKFORCE_API_KEY impostata la chiave non si modifica dalla pagina
+  const [keyFromEnv, setKeyFromEnv] = useState(false);
   // ultime impostazioni salvate: "Rimuovi chiave" non deve salvare anche le modifiche
   // ancora in corso nel form
   const [saved, setSaved] = useState<AssistantForm | null>(null);
@@ -57,6 +60,7 @@ export default function Settings() {
   const applySaved = (s: AssistantSettings) => {
     setKeyHint(s.api_key_hint);
     setHasKey(s.has_key);
+    setKeyFromEnv(s.key_source === "env");
     setSaved({ provider: s.provider, api_key: "", base_url: s.base_url, model: s.model });
   };
 
@@ -157,7 +161,8 @@ export default function Settings() {
               <Input
                 type={showKey ? "text" : "password"}
                 className="flex-1"
-                placeholder={keyHint ? t("settings.keySaved", { hint: keyHint }) : t("settings.keyPaste")}
+                disabled={keyFromEnv}
+                placeholder={keyHint ? t(keyFromEnv ? "settings.keyEnvHint" : "settings.keySaved", { hint: keyHint }) : t("settings.keyPaste")}
                 value={form.api_key}
                 onChange={(e) => setForm({ ...form, api_key: e.target.value })}
               />
@@ -169,13 +174,13 @@ export default function Settings() {
                 {showKey ? t("settings.hide") : t("settings.show")}
               </Button>
               {hasKey && (
-                <Button variant="danger" type="button" onClick={clearKey}>
+                <Button variant="danger" type="button" onClick={clearKey} disabled={keyFromEnv}>
                   {t("settings.removeKey")}
                 </Button>
               )}
             </div>
             <p className="mt-1 text-[11px] text-neutral-500">
-              {t("settings.keyNote")}
+              {t(keyFromEnv ? "settings.keyEnvNote" : "settings.keyNote")}
             </p>
           </label>
           <label className="block text-sm text-neutral-700">
