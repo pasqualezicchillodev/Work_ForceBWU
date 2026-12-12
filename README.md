@@ -106,6 +106,17 @@ source .venv/bin/activate
 uvicorn app.main:app --reload --port 8000
 ```
 
+The AI assistant's API key can come from the `WORKFORCE_API_KEY` environment variable, which
+wins over any key saved in the Settings page. Either set it in the shell before starting
+the backend, or put `WORKFORCE_API_KEY=...` in `backend/.env` (the
+file is git-ignored) and start with:
+
+```bash
+uvicorn app.main:app --reload --port 8000 --env-file .env
+```
+
+If the variable is not set, the key saved from the Settings page is used instead.
+
 After pulling changes that add migrations, stop the backend and run `alembic upgrade head`
 again.
 

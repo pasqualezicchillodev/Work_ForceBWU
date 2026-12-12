@@ -38,6 +38,7 @@ heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes 
 
 ### Security
 
+- The assistant's API key is read from the `WORKFORCE_API_KEY` environment variable when set (shell or `backend/.env`); the key saved from the Settings page is the fallback.
 - Requires a Node.js release with the Node2Shell fix (CVE-2026-111497): 22.23.4, 24.22.1
   or 26.12.1. `npm` warns on older versions.
 - Frontend tooling on Vite 7, Vitest 5 and React Router 7; `npm audit` reports no
