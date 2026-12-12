@@ -343,6 +343,7 @@ def test_sanitize_alerts_translates_reason_codes():
     assert "available_tradeoff" not in dumped
     assert "week_homogeneity" not in dumped
     assert out[0]["reasons"][0]["motivo"]  # frase italiana presente
+    assert "Anna" not in dumped and out[0]["reasons"][0]["nome"] == "[OP_1]"
 
 
 def test_pending_action_shows_names_not_only_ids(client, monkeypatch):
@@ -451,30 +452,41 @@ def test_confirm_rejects_ids_that_are_not_real_ints(client, monkeypatch):
 
 
 def _seed_privacy(client):
-    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    # piano risolto con un buco vero: l'unico operatore è in malattia il lunedì
+    team_id = client.post("/api/teams", json={"name": "Support",
+                                              "service_hours": {"mon": [9, 18]}}).json()["id"]
     op_id = client.post("/api/operators", json={
         "name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
     client.post("/api/absences", json={
         "operator_id": op_id, "type": "sick", "start_date": "2026-08-03", "end_date": "2026-08-04"})
-    plan_id = client.post("/api/plans", json={"name": "W32", "team_ids": [team_id],
+    client.post("/api/coverage", json={"team_id": team_id, "date": "2026-08-03", "hour": 9,
+                                       "required": 1})
+    plan_id = client.post("/api/plans", json={"name": "Turni Nicolò Verdi", "team_ids": [team_id],
                           "start_date": "2026-08-03", "end_date": "2026-08-03"}).json()["id"]
+    alerts = client.post(f"/api/plans/{plan_id}/run").json()["alerts"]
+    assert any(r["operator_id"] == op_id for a in alerts if a["type"] == "COVERAGE_GAP"
+               for r in a["reasons"]), alerts
     return op_id, plan_id
 
 
 def _scripted_post(provider, plan_id, captured, final="[OP_1] è in malattia"):
-    """Falso `_post`: tre tool di lettura in fila, poi la risposta; cattura i corpi veri."""
-    calls = [("list_operators", {}), ("list_absences", {}), ("get_plan_alerts", {"plan_id": plan_id})]
+    """Falso `_post`: tre turni di tool di lettura, poi la risposta; cattura i corpi veri."""
+    turns = [[("list_teams", {}), ("list_plans", {})],
+             [("list_operators", {}), ("list_absences", {})],
+             [("get_plan_alerts", {"plan_id": plan_id})]]
 
     async def fake_post(url, headers, body):
         captured.append(body)
         n = len(captured) - 1
-        if n < len(calls):
-            name, args = calls[n]
+        if n < len(turns):
+            ids = [(f"t{n}{k}", name, args) for k, (name, args) in enumerate(turns[n])]
             if provider == "anthropic":
-                return {"content": [{"type": "tool_use", "id": f"t{n}", "name": name, "input": args}]}
+                return {"content": [{"type": "tool_use", "id": i, "name": name, "input": args}
+                                    for i, name, args in ids]}
             return {"choices": [{"message": {"content": None, "tool_calls": [{
-                "id": f"t{n}", "type": "function",
-                "function": {"name": name, "arguments": json.dumps(args)}}]}}]}
+                "id": i, "type": "function",
+                "function": {"name": name, "arguments": json.dumps(args)}}
+                for i, name, args in ids]}}]}
         if provider == "anthropic":
             return {"content": [{"type": "text", "text": final}]}
         return {"choices": [{"message": {"content": final}}]}
@@ -495,6 +507,7 @@ def test_provider_never_sees_names_or_absence_type(client, monkeypatch, provider
     for banned in ("Nicolò", "Nicol\\u00f2", "Nicolo", "Verdi", "sick"):
         assert banned not in sent
     assert f"[OP_{op_id}]" in sent and "assente" in sent
+    assert "buco_copertura" in sent and "Support" in sent  # gli strumenti hanno risposto davvero
     assert res["reply"] == "Nicolò Verdi è in malattia"
     assert res["reply_masked"] == "[OP_1] è in malattia"
     assert res["name_doubts"] == []
