@@ -11,6 +11,7 @@ from app.assistant.tools import (TOOLS, ToolError, execute_read, execute_write, 
 from app.db import get_db
 from app.i18n import t
 from app.models import PendingAction, Setting
+from app.routers.settings import DEFAULTS, effective_key
 
 router = APIRouter(prefix="/api/assistant", tags=["assistant"])
 
@@ -29,9 +30,10 @@ class ChatIn(BaseModel):
 @router.post("/chat")
 async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
     setting = db.get(Setting, "assistant")
-    if not setting or not setting.value.get("api_key"):
+    settings = {**(setting.value if setting else DEFAULTS)}
+    settings["api_key"] = effective_key(settings)
+    if not settings["api_key"]:
         raise HTTPException(400, t("assistant_not_configured"))
-    settings = setting.value
     history: list[dict] = [m.model_dump() for m in body.messages]
     pending = []
     reply = ""
