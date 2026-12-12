@@ -516,8 +516,8 @@ def test_name_doubt_calls_no_provider(client, monkeypatch):
     # dichiarata "non è un operatore", la parola non blocca più
     monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
         {"text": "ok", "tool_calls": []}]))
-    ok = client.post("/api/assistant/chat", json={
-        "messages": [{"role": "user", "content": "turni di Anna"}], "ignored_words": ["Anna"]}).json()
+    ok = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "turni di Anna", "ignored_words": ["Anna"]}]}).json()
     assert ok["reply"] == "ok" and ok["name_doubts"] == []
 
 
@@ -550,3 +550,35 @@ def test_write_payload_is_unmasked_for_pending_action(client, monkeypatch):
     res = client.post("/api/assistant/chat", json={"messages": [
         {"role": "user", "content": "crea"}]}).json()
     assert res["pending_actions"][0]["payload"]["name"] == "Nicolò Verdi junior"
+
+
+def test_ignored_words_apply_only_to_their_message(client, monkeypatch):
+    # «rosa non è un operatore» detto per un messaggio non scopre l'operatrice Rosa negli altri
+    configure(client)
+    rosa = client.post("/api/operators", json={"name": "Rosa", "daily_hours": 8,
+                                               "team_ids": []}).json()["id"]
+    seen = []
+
+    async def fake_chat(settings, messages, tools):
+        seen.append(messages)
+        return {"text": "ok", "tool_calls": []}
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+    res = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "Rosa lavora domani?"},
+        {"role": "assistant", "content": "sì"},
+        {"role": "user", "content": "la rosa è bella", "ignored_words": ["rosa"]}]}).json()
+    assert res["name_doubts"] == []
+    assert [m["content"] for m in seen[0]] == [f"[OP_{rosa}] lavora domani?", "sì", "la rosa è bella"]
+
+
+def test_reply_returns_user_message_masked(client, monkeypatch):
+    # il client salva il messaggio mascherato: se l'operatore poi cambia nome o viene
+    # cancellato, il vecchio messaggio non riparte in chiaro
+    configure(client)
+    op = client.post("/api/operators", json={"name": "Mario Rossi", "daily_hours": 8,
+                                             "team_ids": []}).json()["id"]
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": "ok", "tool_calls": []}]))
+    res = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "ferie a Mario Rossi"}]}).json()
+    assert res["user_masked"] == f"ferie a [OP_{op}]"

@@ -21,11 +21,12 @@ MAX_STEPS = 5
 class ChatMessage(BaseModel):
     role: str
     content: str
+    # parole che l'utente ha dichiarato "non è un operatore" per questo messaggio soltanto
+    ignored_words: list[str] = []
 
 
 class ChatIn(BaseModel):
     messages: list[ChatMessage]
-    ignored_words: list[str] = []
 
 
 @router.post("/chat")
@@ -36,15 +37,18 @@ async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
     if not settings["api_key"]:
         raise HTTPException(400, t("assistant_not_configured"))
     operators = db.query(Operator).all()
-    ignored = body.ignored_words
     last = body.messages[-1] if body.messages else None
     if last and last.role == "user":
-        _, doubts = names.find(last.content, operators, ignored)
+        _, doubts = names.find(last.content, operators, last.ignored_words)
         if doubts:  # nulla parte verso il provider finché l'utente non ha detto chi intende
-            return {"reply": "", "reply_masked": "", "pending_actions": [],
+            return {"reply": "", "reply_masked": "", "user_masked": "", "pending_actions": [],
                     "name_doubts": names.parts(last.content, doubts)}
-    history: list[dict] = [{"role": m.role, "content": names.mask(m.content, operators, ignored)}
+    history: list[dict] = [{"role": m.role,
+                            "content": names.mask(m.content, operators, m.ignored_words)}
                            for m in body.messages]
+    # il client salva questo al posto del testo scritto: un nome già in chat resta coperto
+    # anche se l'operatore poi cambia nome o viene cancellato
+    user_masked = history[-1]["content"] if last and last.role == "user" else ""
     pending = []
     reply = reply_masked = ""
     for _ in range(MAX_STEPS):
@@ -85,8 +89,8 @@ async def chat_endpoint(body: ChatIn, db: Session = Depends(get_db)):
                             "content": json.dumps(result, default=str, ensure_ascii=False)})
     else:
         reply = reply_masked = t("step_limit")
-    return {"reply": reply, "reply_masked": reply_masked, "pending_actions": pending,
-            "name_doubts": []}
+    return {"reply": reply, "reply_masked": reply_masked, "user_masked": user_masked,
+            "pending_actions": pending, "name_doubts": []}
 
 
 def _map_strings(value, fn):
