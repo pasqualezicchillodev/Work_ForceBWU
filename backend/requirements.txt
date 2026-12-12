@@ -1,11 +1,14 @@
 # Runtime dependencies. The test suite passes on the lower bounds and on the
 # newest versions (what CI installs); upper bounds stop a future major release
-# from breaking a fresh install.
-fastapi>=0.115,<1
+# from breaking a fresh install. CI audits both ends for known vulnerabilities, so
+# lower bounds must be exact published versions.
+fastapi>=0.133,<1
+# Not imported directly: FastAPI alone would still allow vulnerable versions.
+starlette>=1.3.1,<2
 uvicorn[standard]>=0.30,<1
 sqlalchemy>=2.0,<3
 alembic>=1.13,<2
 pydantic>=2.7,<3
-ortools>=9.10,<10
+ortools>=9.10.4067,<10
 httpx>=0.27,<1
-python-multipart>=0.0.9,<1
+python-multipart>=0.0.31,<1

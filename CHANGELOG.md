@@ -44,6 +44,9 @@ heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes 
   or 26.12.1. `npm` warns on older versions.
 - Frontend tooling on Vite 7, Vitest 5 and React Router 7; `npm audit` reports no
   vulnerabilities.
+- Python lower bounds raised above versions with known vulnerabilities: FastAPI 0.133,
+  Starlette 1.3.1, python-multipart 0.0.31. CI runs `pip-audit` on the newest versions and
+  on the lower bounds.
 - CI actions pinned to full commit SHAs.
 
 [Unreleased]: https://github.com/pasqualezicchillodev/Work_ForceBWU/commits/develop
