@@ -23,5 +23,10 @@ Work_ForceBWU is designed to run on your own computer, for one planner at a time
   stored in plain text in `backend/workforce.db`, so anyone who can read that file can read
   the key. Keep the file private and do not commit it. The key is never sent back to the
   browser.
-- When the assistant is enabled, the data it reads (plans, operators, absences) is sent to
-  the AI provider you configured.
+- When the assistant is enabled, the AI provider you configured receives your chat messages,
+  team and plan names, skills, hours and absence dates. Operator names are replaced by
+  placeholders (`[OP_12]`) before every request and put back in what you see; the absence
+  reason (sick leave included) read from the database is not sent. Limits: people who are
+  not operators, including a new operator you are creating, are not recognised, and neither
+  are lowercase typos of a name; a reason you type in the chat ("Mario is on sick leave") is
+  sent, without the name. This is pseudonymisation, not anonymisation.

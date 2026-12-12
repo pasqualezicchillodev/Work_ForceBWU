@@ -27,6 +27,8 @@ heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes 
   every API request carries an `Accept-Language` header.
 - API error messages and assistant answers in Italian or English, chosen by the `Accept-Language` request header (Italian by default).
 
+- The assistant no longer sends operator names or absence reasons to the AI provider: names become placeholders and doubtful names in the chat are asked about first.
+
 ### Fixed
 
 - Skills are saved in lowercase without surrounding spaces, so an operator with `English` now counts as skilled; a migration fixes existing data.
