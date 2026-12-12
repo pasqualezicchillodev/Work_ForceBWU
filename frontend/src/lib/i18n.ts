@@ -167,6 +167,10 @@ const IT = {
   "chat.error": "Errore: {msg}",
   "chat.cancelled": "❌ Annullato: {label}",
   "chat.actionError": "⚠️ Errore su {label}: {msg}",
+  "chat.doubtTitle": "Prima di inviare: chi intendi?",
+  "chat.doubtQuestion": "Chi intendi con «{text}»?",
+  "chat.notOperator": "Non è un operatore",
+  "chat.editMessage": "Modifica messaggio",
 
   "settings.subtitle": "Provider e credenziali di {name}, l'assistente AI",
   "settings.provider": "Provider",
@@ -464,6 +468,10 @@ const EN: Record<Key, string> = {
   "chat.error": "Error: {msg}",
   "chat.cancelled": "❌ Cancelled: {label}",
   "chat.actionError": "⚠️ Error on {label}: {msg}",
+  "chat.doubtTitle": "Before sending: who do you mean?",
+  "chat.doubtQuestion": "Who do you mean by “{text}”?",
+  "chat.notOperator": "Not an operator",
+  "chat.editMessage": "Edit message",
 
   "settings.subtitle": "Provider and credentials for {name}, the AI assistant",
   "settings.provider": "Provider",
