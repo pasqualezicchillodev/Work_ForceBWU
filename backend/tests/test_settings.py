@@ -12,7 +12,7 @@ def test_settings_roundtrip(client):
     assert client.put("/api/settings/assistant", json=body).status_code == 200
     assert client.get("/api/settings/assistant").json() == {
         "provider": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt-4o",
-        "has_key": True, "api_key_hint": "••••"}  # chiave corta: nessun carattere in chiaro
+        "has_key": True, "key_source": "db", "api_key_hint": "••••"}  #chiave corta: nessun carattere in chiaro
 
 
 def test_settings_never_return_the_key_and_empty_put_keeps_it(client, monkeypatch):
@@ -104,3 +104,62 @@ def test_settings_clear_key_removes_saved_key(client):
     res = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "ciao"}]})
     assert res.status_code == 400
     assert res.json()["detail"].startswith("Assistente non configurato")
+
+
+def test_key_source_values(client, monkeypatch):
+    monkeypatch.delenv("WORKFORCE_API_KEY", raising=False)
+    assert client.get("/api/settings/assistant").json()["key_source"] == ""
+    client.put("/api/settings/assistant", json={"api_key": "sk-secret-1234"})
+    assert client.get("/api/settings/assistant").json()["key_source"] == "db"
+    monkeypatch.setenv("WORKFORCE_API_KEY", "  env-secret-9876  ")
+    got = client.get("/api/settings/assistant").json()
+    assert got["key_source"] == "env" and got["has_key"] is True and got["api_key_hint"] == "••••9876"
+
+
+def test_env_key_wins_over_db_and_never_leaks(client, monkeypatch):
+    client.put("/api/settings/assistant", json={"api_key": "sk-db-key-1111"})
+    monkeypatch.setenv("WORKFORCE_API_KEY", "env-secret-9876")
+    seen = {}
+
+    async def fake_chat(settings, messages, tools):
+        seen.update(settings)
+        return {"text": "ok", "tool_calls": []}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+    res = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "ciao"}]})
+    assert res.status_code == 200 and seen["api_key"] == "env-secret-9876"
+    assert "env-secret" not in res.text
+    assert "env-secret" not in client.get("/api/settings/assistant").text
+
+
+def test_chat_works_with_env_key_and_no_saved_settings(client, monkeypatch):
+    monkeypatch.setenv("WORKFORCE_API_KEY", "env-secret-9876")
+
+    async def fake_chat(settings, messages, tools):
+        return {"text": "ok", "tool_calls": []}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+    res = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "ciao"}]})
+    assert res.status_code == 200
+
+
+def test_put_with_env_set_does_not_save_body_key(client, monkeypatch):
+    client.put("/api/settings/assistant", json={"api_key": "sk-db-key-1111"})
+    monkeypatch.setenv("WORKFORCE_API_KEY", "env-secret-9876")
+    res = client.put("/api/settings/assistant", json={"api_key": "sk-other-2222", "model": "m1"})
+    assert res.json()["key_source"] == "env" and res.json()["model"] == "m1"
+    assert "env-secret" not in res.text and "sk-other" not in res.text
+
+    # senza la variabile resta la chiave del database, non quella del corpo né quella dell'ambiente
+    monkeypatch.delenv("WORKFORCE_API_KEY")
+    got = client.get("/api/settings/assistant").json()
+    assert got["key_source"] == "db" and got["api_key_hint"] == "••••1111"
+
+
+def test_clear_key_with_env_set_clears_only_db_key(client, monkeypatch):
+    client.put("/api/settings/assistant", json={"api_key": "sk-db-key-1111"})
+    monkeypatch.setenv("WORKFORCE_API_KEY", "env-secret-9876")
+    res = client.put("/api/settings/assistant", json={"clear_key": True})
+    assert res.json()["key_source"] == "env"
+    monkeypatch.delenv("WORKFORCE_API_KEY")
+    assert client.get("/api/settings/assistant").json()["has_key"] is False

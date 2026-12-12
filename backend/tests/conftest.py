@@ -8,6 +8,12 @@ from app.db import Base, get_db
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def _no_env_key(monkeypatch):
+    # Una WORKFORCE_API_KEY nella shell di chi lancia i test cambierebbe i risultati.
+    monkeypatch.delenv("WORKFORCE_API_KEY", raising=False)
+
+
 @pytest.fixture()
 def client():
     engine = create_engine(
