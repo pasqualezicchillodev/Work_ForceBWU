@@ -145,3 +145,21 @@ def test_capitalised_weekday_that_is_a_name_is_doubt():
     ops = [Op(id=1, name="Domenica Russo")]
     assert ids("Domenica chi lavora?", ops) == ([], [("Domenica", [1])])
     assert ids("Domenica Russo lavora?", ops) == ([1], [])
+
+
+TWO = [Op(id=1, name="Mario Rossi"), Op(id=2, name="Luca Bianchi")]
+
+
+def test_conjunctions_and_prepositions_are_not_particles():
+    # "e", "a" non sono particelle di un cognome: due persone restano due
+    assert ids("Ferie a Mario e Luca", TWO) == ([1, 2], [])
+    assert mask("Ferie a Mario e Luca", TWO) == "Ferie a [OP_1] e [OP_2]"
+    assert ids("Sposta Mario a Milano", TWO) == ([1], [])
+
+
+def test_capitalised_acronym_does_not_extend_a_name():
+    assert ids("Chiedi a Mario CEO", TWO) == ([1], [])
+
+
+def test_ignored_word_is_not_swallowed_by_the_next_name():
+    assert ids("Ferie per Luca Mario", TWO, ["Luca"]) == ([1], [])

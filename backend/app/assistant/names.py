@@ -18,7 +18,7 @@ _UNMASK = re.compile(r"\[OP_(\d+)\]|\bOP_(\d+)\b", re.IGNORECASE)
 # particelle dei cognomi: "turni di Marco" non deve agganciare "Paolo Di Marco" da "di"
 _PARTICLES = {"del", "della", "dello", "dei", "degli", "delle", "dal", "dalla", "dallo", "dai",
               "dagli", "van", "von", "der", "den", "dos", "das",
-              "di", "de", "da", "du", "la", "le", "lo", "el", "al"}
+              "di", "de", "da", "du", "la", "le", "lo", "el", "al", "d"}
 # "Marzo" somiglia a "Marco": mesi e giorni non sono mai nomi simili
 _CALENDAR = {"gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto",
              "settembre", "ottobre", "novembre", "dicembre", "lunedi", "martedi", "mercoledi",
@@ -54,7 +54,8 @@ def _significant(norm_word: str) -> bool:
 
 
 def _particle(norm_word: str) -> bool:
-    return len(norm_word) < 2 or norm_word in _PARTICLES
+    # le parole di una lettera ("e", "a") non sono particelle: "Mario e Luca" sono due persone
+    return norm_word in _PARTICLES
 
 
 def _words(text: str) -> list[tuple[int, int, str]]:
@@ -90,7 +91,8 @@ def _scan(text, operators, ignored_words, full_only=False) -> list[Hit]:
                 or not _contiguous(text, ws, min(prev, k), max(prev, k)):
             return None
         w = ws[k][2]
-        if not upper[k] or not _significant(w) or w in _CALENDAR:
+        if not upper[k] or not _significant(w) or w in _CALENDAR \
+                or text[ws[k][0]:ws[k][1]].isupper():  # una sigla ("Mario CEO") non è un nome
             return None
         return k
 
@@ -119,7 +121,7 @@ def _scan(text, operators, ignored_words, full_only=False) -> list[Hit]:
             first_upper = upper[i]
             # 2. nome parziale: la serie più lunga di parole di uno stesso operatore;
             # due lettere (Jo, Wu) contano solo con la maiuscola
-            if _significant(w) or (first_upper and not _particle(w)):
+            if _significant(w) or (first_upper and len(w) == 2 and not _particle(w)):
                 cands = [o for o, nw in people if w in nw]
                 while cands and j + 1 < len(ws) and _contiguous(text, ws, j, j + 1):
                     nxt = [o for o, nw in people if o in cands and ws[j + 1][2] in nw]
@@ -127,6 +129,7 @@ def _scan(text, operators, ignored_words, full_only=False) -> list[Hit]:
                         break
                     cands, j = nxt, j + 1
                 if cands and tuple(x[2] for x in ws[i:j + 1]) in ignored:
+                    hits_end = j  # il nome dopo non la ingloba all'indietro
                     i = j + 1
                     continue
                 if cands:
