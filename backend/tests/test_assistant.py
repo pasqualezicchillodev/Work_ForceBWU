@@ -1,3 +1,6 @@
+import json
+
+import pytest
 import httpx
 
 from app.solver.engine import SolveResult
@@ -445,3 +448,105 @@ def test_confirm_rejects_ids_that_are_not_real_ints(client, monkeypatch):
         assert again.status_code == 409 and "failed" in again.json()["detail"]
     assert client.get("/api/plans/1").json()["plan"]["status"] == "draft"
     assert client.get("/api/absences").json() == []
+
+
+def _seed_privacy(client):
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+    client.post("/api/absences", json={
+        "operator_id": op_id, "type": "sick", "start_date": "2026-08-03", "end_date": "2026-08-04"})
+    plan_id = client.post("/api/plans", json={"name": "W32", "team_ids": [team_id],
+                          "start_date": "2026-08-03", "end_date": "2026-08-03"}).json()["id"]
+    return op_id, plan_id
+
+
+def _scripted_post(provider, plan_id, captured, final="[OP_1] è in malattia"):
+    """Falso `_post`: tre tool di lettura in fila, poi la risposta; cattura i corpi veri."""
+    calls = [("list_operators", {}), ("list_absences", {}), ("get_plan_alerts", {"plan_id": plan_id})]
+
+    async def fake_post(url, headers, body):
+        captured.append(body)
+        n = len(captured) - 1
+        if n < len(calls):
+            name, args = calls[n]
+            if provider == "anthropic":
+                return {"content": [{"type": "tool_use", "id": f"t{n}", "name": name, "input": args}]}
+            return {"choices": [{"message": {"content": None, "tool_calls": [{
+                "id": f"t{n}", "type": "function",
+                "function": {"name": name, "arguments": json.dumps(args)}}]}}]}
+        if provider == "anthropic":
+            return {"content": [{"type": "text", "text": final}]}
+        return {"choices": [{"message": {"content": final}}]}
+    return fake_post
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "google"])
+def test_provider_never_sees_names_or_absence_type(client, monkeypatch, provider):
+    client.put("/api/settings/assistant", json={
+        "provider": provider, "api_key": "k", "base_url": "", "model": ""})
+    op_id, plan_id = _seed_privacy(client)
+    captured = []
+    monkeypatch.setattr("app.assistant.providers._post", _scripted_post(provider, plan_id, captured))
+    res = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "chi è assente? Nicolo Verdi"}]}).json()
+    assert len(captured) == 4
+    sent = json.dumps([b["messages"] for b in captured])
+    for banned in ("Nicolò", "Nicol\\u00f2", "Nicolo", "Verdi", "sick"):
+        assert banned not in sent
+    assert f"[OP_{op_id}]" in sent and "assente" in sent
+    assert res["reply"] == "Nicolò Verdi è in malattia"
+    assert res["reply_masked"] == "[OP_1] è in malattia"
+    assert res["name_doubts"] == []
+
+
+def test_name_doubt_calls_no_provider(client, monkeypatch):
+    configure(client)
+    for name in ("Anna Bianchi", "Anna Neri"):
+        client.post("/api/operators", json={"name": name, "daily_hours": 8, "team_ids": []})
+
+    async def boom(*a, **k):
+        raise AssertionError("il provider non va chiamato")
+    monkeypatch.setattr("app.assistant.providers._post", boom)
+    res = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "turni di Anna"}]}).json()
+    assert res["reply"] == "" and res["pending_actions"] == []
+    assert res["name_doubts"][0] == "turni di "
+    assert [c["name"] for c in res["name_doubts"][1]["candidates"]] == ["Anna Bianchi", "Anna Neri"]
+    # dichiarata "non è un operatore", la parola non blocca più
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": "ok", "tool_calls": []}]))
+    ok = client.post("/api/assistant/chat", json={
+        "messages": [{"role": "user", "content": "turni di Anna"}], "ignored_words": ["Anna"]}).json()
+    assert ok["reply"] == "ok" and ok["name_doubts"] == []
+
+
+def test_history_is_resent_masked(client, monkeypatch):
+    configure(client)
+    client.post("/api/operators", json={"name": "Nicolò Verdi", "daily_hours": 8, "team_ids": []})
+    client.post("/api/operators", json={"name": "Anna Bianchi", "daily_hours": 8, "team_ids": []})
+    client.post("/api/operators", json={"name": "Anna Neri", "daily_hours": 8, "team_ids": []})
+    seen = []
+
+    async def fake_chat(settings, messages, tools):
+        seen.append(messages)
+        return {"text": "ok", "tool_calls": []}
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+    client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "e [OP_1]?"},
+        {"role": "assistant", "content": "Nicolò Verdi e Anna sono liberi"},
+        {"role": "user", "content": "grazie"}]})
+    assert [m["content"] for m in seen[0]] == ["e [OP_1]?", "[OP_1] e [OP_?] sono liberi", "grazie"]
+
+
+def test_write_payload_is_unmasked_for_pending_action(client, monkeypatch):
+    configure(client)
+    op_id = client.post("/api/operators", json={
+        "name": "Nicolò Verdi", "daily_hours": 8, "team_ids": []}).json()["id"]
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [{"id": "t1", "name": "create_operator", "input": {
+            "name": f"[OP_{op_id}] junior", "daily_hours": 8, "team_ids": []}}]},
+        {"text": "ok", "tool_calls": []}]))
+    res = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "crea"}]}).json()
+    assert res["pending_actions"][0]["payload"]["name"] == "Nicolò Verdi junior"
