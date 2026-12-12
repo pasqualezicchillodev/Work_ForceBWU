@@ -163,3 +163,11 @@ def test_capitalised_acronym_does_not_extend_a_name():
 
 def test_ignored_word_is_not_swallowed_by_the_next_name():
     assert ids("Ferie per Luca Mario", TWO, ["Luca"]) == ([1], [])
+
+
+def test_uppercase_surname_is_doubt_but_not_acronyms():
+    # "Mario COLOMBO" non è Mario Rossi: il cognome in maiuscolo non è una sigla
+    assert hit_ids("Mario COLOMBO è malato")[1] == [("Mario COLOMBO", "extended", [1])]
+    assert hit_ids("ferie a COLOMBO Mario")[1] == [("COLOMBO Mario", "extended", [1])]
+    assert hit_ids("Mario ROSSI") == ([1], [])
+    assert hit_ids("Mario CEO") == ([1], [])

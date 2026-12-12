@@ -32,7 +32,9 @@ Work_ForceBWU is designed to run on your own computer, for one planner at a time
   Mario Rossi exists), nothing is sent until you say who you mean. A word you mark as "not
   an operator" counts for that message only. Limits: people who are not operators,
   including a new operator you are creating, are not recognised, and neither are lowercase
-  typos of a name; a reason you type in the chat ("Mario is on sick leave") is sent, without
-  the name. Inside team and plan names only full operator names are replaced: a first name
+  typos of a name; a surname in capitals is not questioned when it has up to four letters
+  ("Mario RIVA", read as an acronym) or when the whole message is in capitals, so it can be
+  sent and taken for another operator with the same first name; a reason you type
+  in the chat ("Mario is on sick leave") is sent, without the name. Inside team and plan names only full operator names are replaced: a first name
   or surname alone ("Rossi holidays", "Team Rosa") is sent as it is, because replacing it
   would change the name of the team or plan. This is pseudonymisation, not anonymisation.

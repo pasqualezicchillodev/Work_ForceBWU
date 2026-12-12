@@ -92,7 +92,9 @@ def _scan(text, operators, ignored_words, full_only=False) -> list[Hit]:
             return None
         w = ws[k][2]
         if not upper[k] or not _significant(w) or w in _CALENDAR \
-                or text[ws[k][0]:ws[k][1]].isupper():  # una sigla ("Mario CEO") non è un nome
+                or (len(w) <= 4 and text[ws[k][0]:ws[k][1]].isupper()):
+            # shortcut: fino a 4 lettere maiuscole è una sigla ("Mario CEO"), quindi "Mario RIVA"
+            # non chiede; distinguerle solo se capita davvero
             return None
         return k
 
