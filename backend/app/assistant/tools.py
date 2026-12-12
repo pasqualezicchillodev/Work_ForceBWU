@@ -32,7 +32,7 @@ def sanitize_alerts(alerts: list) -> list:
                 "tipo": "buco_copertura", "data": a["date"], "ora": a["hour"],
                 "mancanti": a["missing"], "mancanti_con_competenza": a.get("missing_skill", 0),
                 "competenza": a.get("skill"),
-                "reasons": [{"operator_id": r["operator_id"], "nome": r["name"],
+                "reasons": [{"operator_id": r["operator_id"], "nome": f"[OP_{r['operator_id']}]",
                              "motivo": REASON_IT.get(r["reason"], "non disponibile per questa fascia")}
                             for r in a.get("reasons", [])],
             })
@@ -111,9 +111,13 @@ def execute_read(name: str, args: dict, db):
     if name == "list_teams":
         return [TeamOut.model_validate(t).model_dump() for t in db.query(Team).all()]
     if name == "list_operators":
-        return [OperatorOut.model_validate(o).model_dump() for o in db.query(Operator).all()]
+        # il nome non esce mai: solo il segnaposto, che il backend rimette al suo posto
+        return [{**OperatorOut.model_validate(o).model_dump(), "name": f"[OP_{o.id}]"}
+                for o in db.query(Operator).all()]
     if name == "list_absences":
-        return [AbsenceOut.model_validate(a).model_dump() for a in db.query(Absence).all()]
+        # il motivo (malattia compresa) resta nel database: al provider arriva solo "assente"
+        return [{**{k: v for k, v in AbsenceOut.model_validate(a).model_dump().items()
+                    if k != "type"}, "stato": "assente"} for a in db.query(Absence).all()]
     if name == "list_plans":
         return [{"id": p.id, "nome": p.name, "stato": p.status,
                  "dal": p.start_date.isoformat(), "al": p.end_date.isoformat(),

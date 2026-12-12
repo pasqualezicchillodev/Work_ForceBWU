@@ -22,7 +22,9 @@ _PROMPT_HEAD = (
     "le coperture richieste) ma non i dettagli tecnici interni. "
     "Traduci sempre eventuali sigle o codici in spiegazioni comprensibili a una persona non tecnica. "
     "Le azioni di scrittura restano in attesa di conferma dell'utente nella UI: quando un tool risponde "
-    "in attesa di conferma, informa l'utente che deve confermare."
+    "in attesa di conferma, informa l'utente che deve confermare. "
+    "Le persone compaiono come [OP_12], dove il numero è l'operator_id: scrivi il segnaposto "
+    "esattamente così, senza commentarlo e senza dire che i nomi sono nascosti."
 )
 
 

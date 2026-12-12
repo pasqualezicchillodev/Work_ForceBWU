@@ -8,10 +8,21 @@ import {
 import { api } from "../api/client";
 import { actionDoneMessage } from "../lib/actionResult";
 import { tryT, useT } from "../lib/i18n";
+import {
+  ChatMsg,
+  DoubtChoice,
+  DoubtPart,
+  NameDoubt,
+  candidateLabel,
+  dropAt,
+  editedInput,
+  replaceDoubtful,
+  resolveDoubts,
+  saveMasked,
+  toRequest,
+} from "../lib/nameDoubts";
 import { PendingAction, pendingFields } from "../lib/pendingAction";
 import { Alert, Button, Icon, Input } from "./ui";
-
-interface Msg { role: "user" | "assistant"; content: string }
 
 /** Nome leggibile di un'azione dell'assistente; uno strumento sconosciuto resta com'è. */
 const actionLabel = (tool: string) => tryT(`tool.${tool}`) ?? tool;
@@ -108,11 +119,17 @@ export default function ChatPanel({
   setLayout: (update: (l: ChatLayout) => ChatLayout) => void;
 }) {
   const t = useT();
-  const [messages, setMessages] = useState<Msg[]>([]);
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [pending, setPending] = useState<PendingAction[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [resolving, setResolving] = useState<number | null>(null);
+  // `index`: posizione del messaggio dubbio, che può non essere più l'ultimo
+  const [doubt, setDoubt] = useState<{
+    parts: DoubtPart[];
+    choices: (DoubtChoice | undefined)[];
+    index: number;
+  } | null>(null);
   const { open, mode } = layout;
   const setOpen = (v: boolean) => setLayout((l) => ({ ...l, open: v }));
   const [, rerender] = useState(0);
@@ -129,7 +146,7 @@ export default function ChatPanel({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView();
-  }, [messages, pending, open, mode]);
+  }, [messages, pending, doubt, open, mode]);
 
   // al resize del browser ricalcola i limiti di pannello e finestra
   useEffect(() => {
@@ -138,18 +155,28 @@ export default function ChatPanel({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const send = async () => {
-    if (!input.trim() || busy) return;
-    const next = [...messages, { role: "user" as const, content: input }];
-    setMessages(next);
-    setInput("");
+  const submit = async (next: ChatMsg[]) => {
+    const index = next.length - 1;
     setBusy(true);
     try {
-      const res = await api<{ reply: string; pending_actions: PendingAction[] }>(
-        "/assistant/chat",
-        { method: "POST", body: JSON.stringify({ messages: next }) },
-      );
-      setMessages((m) => [...m, { role: "assistant", content: res.reply }]);
+      const res = await api<{
+        reply: string;
+        reply_masked: string;
+        user_masked: string;
+        pending_actions: PendingAction[];
+        name_doubts: DoubtPart[];
+      }>("/assistant/chat", {
+        method: "POST",
+        body: JSON.stringify({ messages: toRequest(next) }),
+      });
+      if (res.name_doubts.length > 0) {
+        setDoubt({ parts: res.name_doubts, choices: [], index });
+        return;
+      }
+      setMessages((m) => [
+        ...saveMasked(m, index, res.user_masked),
+        { role: "assistant", content: res.reply_masked, display: res.reply },
+      ]);
       setPending((p) => [...p, ...res.pending_actions]);
     } catch (e) {
       setMessages((m) => [
@@ -159,6 +186,43 @@ export default function ChatPanel({
     } finally {
       setBusy(false);
     }
+  };
+
+  const send = () => {
+    if (!input.trim() || busy || doubt) return;
+    const next = [...messages, { role: "user" as const, content: input }];
+    setMessages(next);
+    setInput("");
+    void submit(next);
+  };
+
+  const choose = (index: number, choice: DoubtChoice) => {
+    if (!doubt) return;
+    const choices = [...doubt.choices];
+    choices[index] = choice;
+    const doubts = doubt.parts.filter((p) => typeof p !== "string");
+    if (doubts.some((_, i) => choices[i] === undefined)) {
+      setDoubt({ ...doubt, choices });
+      return;
+    }
+    const done = resolveDoubts(doubt.parts, choices as DoubtChoice[]);
+    const next = replaceDoubtful(messages, doubt.index, {
+      role: "user",
+      content: done.content,
+      display: done.display,
+      ignored: done.ignored,
+    });
+    setDoubt(null);
+    setMessages(next);
+    void submit(next);
+  };
+
+  const editMessage = () => {
+    if (!doubt) return;
+    const m = messages[doubt.index];
+    setInput(editedInput(m.display ?? m.content, input));
+    setMessages(dropAt(messages, doubt.index));
+    setDoubt(null);
   };
 
   const resolve = async (action: PendingAction, ok: boolean) => {
@@ -252,7 +316,7 @@ export default function ChatPanel({
                   : "rounded-bl-sm bg-neutral-100 text-neutral-900"
               }`}
             >
-              {m.content}
+              {m.display ?? m.content}
             </div>
           </div>
         ))}
@@ -275,7 +339,7 @@ export default function ChatPanel({
               <Button
                 variant="primary"
                 size="sm"
-                disabled={resolving !== null}
+                disabled={resolving !== null || doubt !== null}
                 onClick={() => resolve(a, true)}
               >
                 {t("chat.confirm")}
@@ -283,7 +347,7 @@ export default function ChatPanel({
               <Button
                 variant="danger"
                 size="sm"
-                disabled={resolving !== null}
+                disabled={resolving !== null || doubt !== null}
                 onClick={() => resolve(a, false)}
               >
                 {t("chat.reject")}
@@ -291,6 +355,33 @@ export default function ChatPanel({
             </div>
           </Alert>
         ))}
+        {doubt && (
+          <Alert tone="warning" className="space-y-2 text-xs">
+            <div className="font-medium">{t("chat.doubtTitle")}</div>
+            {doubt.parts
+              .filter((p): p is NameDoubt => typeof p !== "string")
+              .map((d, i) =>
+                doubt.choices[i] === undefined ? (
+                  <div key={i} className="space-y-1">
+                    <div>{t("chat.doubtQuestion", { text: d.text })}</div>
+                    <div className="flex flex-wrap gap-2">
+                      {d.candidates.map((c) => (
+                        <Button key={c.id} variant="primary" size="sm" onClick={() => choose(i, c.id)}>
+                          {candidateLabel(d, c)}
+                        </Button>
+                      ))}
+                      <Button variant="secondary" size="sm" onClick={() => choose(i, "none")}>
+                        {t("chat.notOperator")}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null,
+              )}
+            <Button variant="secondary" size="sm" onClick={editMessage}>
+              {t("chat.editMessage")}
+            </Button>
+          </Alert>
+        )}
         {busy && (
           <div className="flex justify-start">
             <div className="flex gap-1 rounded-2xl rounded-bl-sm bg-neutral-100 px-3 py-3">
@@ -313,7 +404,7 @@ export default function ChatPanel({
         </div>
         <Button
           onClick={send}
-          disabled={busy}
+          disabled={busy || doubt !== null}
           className="h-9 w-9 shrink-0 rounded-full p-0"
           aria-label={t("chat.send")}
         >
