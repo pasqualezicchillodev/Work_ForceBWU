@@ -5,7 +5,7 @@ così `t()` si chiama ovunque senza passare `request`. Le colonne dei CSV restan
 """
 from contextvars import ContextVar
 
-ASSISTANT_NAME = "R2D2"  # unico punto: il nome cambierà in un'altra issue
+ASSISTANT_NAME = "Frenk"  # unico punto in cui è definito il nome
 
 _lang: ContextVar[str] = ContextVar("lang", default="it")
 

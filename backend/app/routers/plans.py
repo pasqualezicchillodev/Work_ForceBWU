@@ -83,7 +83,7 @@ def db_assignments_as_data(db: Session, plan_id: int) -> list[AssignmentData]:
 
 
 def store_alerts(plan: Plan, gaps, assignments, operators, absences, rules, soft_report) -> None:
-    """Alert salvati sul piano (badge della lista, tab Alert, R2D2): buchi di
+    """Alert salvati sul piano (badge della lista, tab Alert, Frenk): buchi di
     copertura con la diagnosi per operatore, più gli avvisi di qualità."""
     plan.alerts = (diagnose_gaps(gaps, assignments, operators, absences, rules)
                    + soft_alerts(assignments, operators, soft_report, rules))

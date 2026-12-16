@@ -27,7 +27,7 @@ Work_ForceBWU turns this into a planning problem it can solve:
 4. You see at a glance where coverage is short and why. You fix the plan by hand where you
    want, and the app checks every change against the same rules.
 
-An AI assistant ("R2D2") sits beside the plan. It answers questions such as "why is
+An AI assistant ("Frenk") sits beside the plan. It answers questions such as "why is
 Tuesday 9:00 uncovered?" and proposes changes, which you confirm before they are applied. Operator names are replaced by placeholders
 before anything is sent to the AI provider, and absence reasons are not sent. For maximum
 privacy the base URL in Settings can point to a local OpenAI-compatible server (not tested).
