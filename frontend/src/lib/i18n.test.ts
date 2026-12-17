@@ -49,7 +49,7 @@ describe("testi e formati in inglese", () => {
   it("traduce, sostituisce i parametri e mette il nome dell'assistente", () => {
     setLang("en");
     expect(t("common.cancel")).toBe("Cancel");
-    expect(t("alerts.explain")).toBe("Explain with R2D2");
+    expect(t("alerts.explain")).toBe("Explain with Frenk");
     expect(operatorDeleteWarning()).toContain("This cannot be undone.");
   });
 

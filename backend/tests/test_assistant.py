@@ -397,7 +397,7 @@ def test_malformed_tool_arguments_from_provider_is_502(client, monkeypatch):
 
 
 def test_confirm_create_operator_with_deleted_team_fails(client, monkeypatch):
-    # R2D2 propone l'operatore nel team 5, l'utente cancella il team e poi conferma:
+    # Frenk propone l'operatore nel team 5, l'utente cancella il team e poi conferma:
     # l'operatore non deve nascere con il riferimento al team cancellato
     configure(client)
     team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]

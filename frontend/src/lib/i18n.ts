@@ -4,7 +4,7 @@ export type Lang = "it" | "en";
 export const LANGS: readonly Lang[] = ["it", "en"];
 
 /** Nome dell'assistente nei testi. Cambia qui e cambia ovunque: i testi usano {name}. */
-export const ASSISTANT_NAME = "R2D2";
+export const ASSISTANT_NAME = "Frenk";
 
 const STORAGE_KEY = "lang";
 
