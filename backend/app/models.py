@@ -92,4 +92,6 @@ class PendingAction(Base):
     tool_name: Mapped[str]
     payload: Mapped[dict] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(default="pending")  # pending | confirmed | rejected | failed
+    batch_id: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
+    outcome: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

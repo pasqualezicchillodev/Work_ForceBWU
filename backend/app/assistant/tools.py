@@ -1,6 +1,9 @@
+from datetime import date as Date
+
 from app.i18n import t
-from app.models import Absence, Operator, Plan, Team
-from app.schemas import (AbsenceIn, AbsenceOut, CoverageIn, OperatorIn, OperatorOut, TeamOut)
+from app.models import Absence, Assignment, CoverageRequirement, Operator, Plan, Team
+from app.schemas import (AbsenceIn, AbsenceOut, CoverageIn, CoverageOut, OperatorIn, OperatorOut,
+                         TeamOut)
 
 
 def _obj(props: dict, required: list[str] | None = None) -> dict:
@@ -46,14 +49,38 @@ TOOLS = [
     {"name": "list_teams", "description": "Elenca i team con orari di servizio.",
      "parameters": _obj({}), "write": False},
     {"name": "list_operators", "description": "Elenca gli operatori con ore, skill e team.",
-     "parameters": _obj({}), "write": False},
+     "parameters": _obj({
+         "team_id": {"type": "integer"},
+         "operator_id": {"type": "integer"},
+     }), "write": False},
     {"name": "list_absences", "description": "Elenca ferie, permessi e malattie inserite.",
-     "parameters": _obj({}), "write": False},
+     "parameters": _obj({
+         "team_id": {"type": "integer"},
+         "operator_id": {"type": "integer"},
+         "date_from": {"type": "string", "description": "YYYY-MM-DD (inclusa)"},
+         "date_to": {"type": "string", "description": "YYYY-MM-DD (inclusa)"},
+     }), "write": False},
     {"name": "list_plans", "description": "Elenca i piani con stato e numero di alert.",
      "parameters": _obj({}), "write": False},
     {"name": "get_plan_alerts",
      "description": "Alert di un piano con diagnosi per operatore (perché ogni operatore non copre il buco).",
      "parameters": _obj({"plan_id": {"type": "integer"}}, ["plan_id"]), "write": False},
+    {"name": "get_plan_shifts",
+     "description": "Legge i turni assegnati in un piano. Filtra opzionalmente per team, operatore e periodo (per un solo giorno usa la stessa data in date_from e date_to).",
+     "parameters": _obj({
+         "plan_id": {"type": "integer"},
+         "team_id": {"type": "integer"},
+         "operator_id": {"type": "integer"},
+         "date_from": {"type": "string", "description": "YYYY-MM-DD (inclusa)"},
+         "date_to": {"type": "string", "description": "YYYY-MM-DD (inclusa)"},
+     }, ["plan_id"]), "write": False},
+    {"name": "list_coverage",
+     "description": "Legge il fabbisogno di copertura oraria (operatori richiesti e bilingue). Filtra opzionalmente per team e periodo.",
+     "parameters": _obj({
+         "team_id": {"type": "integer"},
+         "date_from": {"type": "string", "description": "YYYY-MM-DD (inclusa)"},
+         "date_to": {"type": "string", "description": "YYYY-MM-DD (inclusa)"},
+     }), "write": False},
     {"name": "create_operator", "description": "Crea un operatore.",
      "parameters": _obj({
          "name": {"type": "string"},
@@ -92,6 +119,46 @@ TOOLS = [
 
 _WRITE = {t["name"] for t in TOOLS if t["write"]}
 _REQUIRED = {t["name"]: t["parameters"]["required"] for t in TOOLS}
+READ_TOOLS = [t for t in TOOLS if not t["write"]]
+
+
+def sanitize_write_result(name: str, result: dict) -> dict:
+    """Pulisce l'esito di una scrittura prima che torni al provider AI: nomi
+    sostituiti da `[OP_<id>]`, alert sanitizzati e nessun dettaglio interno."""
+    if name == "create_operator":
+        op = result["created"]
+        return {"created": {**op, "name": f"[OP_{op['id']}]"}}
+    if name == "create_absence":
+        return {"created": "absence"}
+    if name == "set_coverage":
+        return {"updated": "coverage"}
+    if name in ("run_plan", "extend_plan"):
+        alerts = result.get("alerts", [])
+        out = {
+            "status": result["status"],
+            "assignments": result["assignments"],
+            "n_alerts": len(alerts),
+            "alerts": sanitize_alerts(alerts),
+        }
+        if name == "extend_plan":
+            out["extended_to"] = result["extended_to"]
+            out["coverage_copied"] = result["coverage_copied"]
+            out["unpinned"] = result["unpinned"]
+            out["dropped"] = [
+                {**d, "name": f"[OP_{d['operator_id']}]"} for d in result.get("dropped", [])
+            ]
+        return out
+    return {k: v for k, v in result.items() if k != "soft_report"}
+
+
+def sanitize_action_payload(name: str, payload: dict) -> dict:
+    """Toglie dai parametri dell'azione i dati sensibili per il provider
+    (motivo delle assenze, nome dell'operatore appena creato)."""
+    if name == "create_absence":
+        return {k: v for k, v in payload.items() if k != "type"}
+    if name == "create_operator":
+        return {k: v for k, v in payload.items() if k != "name"}
+    return dict(payload)
 
 
 def is_write(name: str) -> bool:
@@ -105,26 +172,143 @@ def _missing(name: str, args: dict) -> str | None:
     return t("action_payload_missing", fields=", ".join(missing)) if missing else None
 
 
+def _parse_int(args: dict, key: str) -> tuple[int | None, str | None]:
+    val = args.get(key)
+    if val is None:
+        return None, None
+    if type(val) is not int or not (-2**63 < val < 2**63):
+        return None, t("tool_bad_int", field=key)
+    return val, None
+
+
+def _parse_date(args: dict, key: str) -> tuple[Date | None, str | None]:
+    val = args.get(key)
+    if val is None:
+        return None, None
+    if isinstance(val, str):
+        try:
+            return Date.fromisoformat(val.strip()), None
+        except ValueError:
+            pass
+    return None, t("tool_bad_date", field=key)
+
+
+def _parse_date_range(args: dict) -> tuple[Date | None, Date | None, str | None]:
+    date_from, err = _parse_date(args, "date_from")
+    if err:
+        return None, None, err
+    date_to, err = _parse_date(args, "date_to")
+    if err:
+        return None, None, err
+    if date_from is not None and date_to is not None and date_to < date_from:
+        return None, None, t("tool_bad_date_range")
+    return date_from, date_to, None
+
+
+def _parse_filters(args: dict, *, operator: bool = True, dates: bool = True) -> tuple[dict, str | None]:
+    team_id, err = _parse_int(args, "team_id")
+    if err:
+        return {}, err
+    operator_id = None
+    if operator:
+        operator_id, err = _parse_int(args, "operator_id")
+        if err:
+            return {}, err
+    date_from = date_to = None
+    if dates:
+        date_from, date_to, err = _parse_date_range(args)
+        if err:
+            return {}, err
+    return {"team_id": team_id, "operator_id": operator_id,
+            "date_from": date_from, "date_to": date_to}, None
+
+
+def _get_plan(args: dict, db) -> tuple[Plan | None, str | None]:
+    plan_id, err = _parse_int(args, "plan_id")
+    if err or plan_id is None:
+        return None, err or t("tool_bad_int", field="plan_id")
+    plan = db.get(Plan, plan_id)
+    return (plan, None) if plan else (None, t("plan_not_found"))
+
+
+def _filter_team_dates(q, model, f: dict):
+    if f["team_id"] is not None:
+        q = q.filter(model.team_id == f["team_id"])
+    if f["date_from"] is not None:
+        q = q.filter(model.date >= f["date_from"])
+    if f["date_to"] is not None:
+        q = q.filter(model.date <= f["date_to"])
+    return q
+
+
 def execute_read(name: str, args: dict, db):
     if error := _missing(name, args):
         return {"error": error}
     if name == "list_teams":
         return [TeamOut.model_validate(t).model_dump() for t in db.query(Team).all()]
     if name == "list_operators":
+        f, err = _parse_filters(args, dates=False)
+        if err:
+            return {"error": err}
+        q = db.query(Operator)
+        if f["operator_id"] is not None:
+            q = q.filter(Operator.id == f["operator_id"])
+        ops = q.all()
+        if f["team_id"] is not None:
+            ops = [o for o in ops if f["team_id"] in (o.team_ids or [])]
         # il nome non esce mai: solo il segnaposto, che il backend rimette al suo posto
-        return [{**OperatorOut.model_validate(o).model_dump(), "name": f"[OP_{o.id}]"}
-                for o in db.query(Operator).all()]
+        return [{**OperatorOut.model_validate(o).model_dump(), "name": f"[OP_{o.id}]"} for o in ops]
     if name == "list_absences":
+        f, err = _parse_filters(args)
+        if err:
+            return {"error": err}
+        q = db.query(Absence)
+        if f["operator_id"] is not None:
+            q = q.filter(Absence.operator_id == f["operator_id"])
+        if f["team_id"] is not None:
+            op_ids = [o.id for o in db.query(Operator).all() if f["team_id"] in (o.team_ids or [])]
+            if not op_ids:
+                return []
+            q = q.filter(Absence.operator_id.in_(op_ids))
+        if f["date_from"] is not None:
+            q = q.filter(Absence.end_date >= f["date_from"])
+        if f["date_to"] is not None:
+            q = q.filter(Absence.start_date <= f["date_to"])
+        rows = q.order_by(Absence.start_date, Absence.operator_id).all()
         # il motivo (malattia compresa) resta nel database: al provider arriva solo "assente"
         return [{**{k: v for k, v in AbsenceOut.model_validate(a).model_dump().items()
-                    if k != "type"}, "stato": "assente"} for a in db.query(Absence).all()]
+                    if k != "type"},
+                 "operator_name": f"[OP_{a.operator_id}]",
+                 "stato": "assente"} for a in rows]
     if name == "list_plans":
-        return [{"id": p.id, "nome": p.name, "stato": p.status,
+        return [{"id": p.id, "nome": p.name, "team_ids": p.team_ids, "stato": p.status,
                  "dal": p.start_date.isoformat(), "al": p.end_date.isoformat(),
                  "n_alert": len(p.alerts)} for p in db.query(Plan).all()]
     if name == "get_plan_alerts":
-        plan = db.get(Plan, args["plan_id"])
-        return sanitize_alerts(plan.alerts) if plan else {"error": "piano non trovato"}
+        plan, err = _get_plan(args, db)
+        return {"error": err} if err else sanitize_alerts(plan.alerts)
+    if name == "get_plan_shifts":
+        f, err = _parse_filters(args)
+        if err:
+            return {"error": err}
+        plan, err = _get_plan(args, db)
+        if err:
+            return {"error": err}
+        q = _filter_team_dates(db.query(Assignment).filter(Assignment.plan_id == plan.id), Assignment, f)
+        if f["operator_id"] is not None:
+            q = q.filter(Assignment.operator_id == f["operator_id"])
+        rows = q.order_by(Assignment.date, Assignment.start_hour, Assignment.operator_id).all()
+        return [{"operator_id": a.operator_id, "operator_name": f"[OP_{a.operator_id}]",
+                 "team_id": a.team_id, "date": a.date.isoformat(),
+                 "start_hour": a.start_hour, "end_hour": a.end_hour, "break_hour": a.break_hour}
+                for a in rows]
+    if name == "list_coverage":
+        f, err = _parse_filters(args, operator=False)
+        if err:
+            return {"error": err}
+        q = _filter_team_dates(db.query(CoverageRequirement), CoverageRequirement, f)
+        rows = q.order_by(CoverageRequirement.date, CoverageRequirement.team_id, CoverageRequirement.hour).all()
+        return [CoverageOut.model_validate(c).model_dump() for c in rows]
     return {"error": t("tool_unknown", name=name)}
 
 

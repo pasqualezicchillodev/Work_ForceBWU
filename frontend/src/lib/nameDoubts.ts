@@ -44,17 +44,20 @@ export function candidateLabel(doubt: NameDoubt, c: { id: number; name: string }
 
 /** Un messaggio della chat. `content` è ciò che torna al backend (con i segnaposto); `display`,
  * se c'è, è ciò che si legge; `ignored` sono le parole dichiarate «non è un operatore» per
- * questo messaggio soltanto. */
+ * questo messaggio soltanto; `visibility` limita un messaggio alla sola UI o al solo backend. */
 export interface ChatMsg {
   role: "user" | "assistant";
   content: string;
   display?: string;
   ignored?: string[];
+  visibility?: "ui" | "backend";
 }
 
 /** I messaggi come li vuole /assistant/chat. */
 export function toRequest(messages: ChatMsg[]) {
-  return messages.map(({ role, content, ignored }) => ({ role, content, ignored_words: ignored ?? [] }));
+  return messages
+    .filter((m) => m.visibility !== "ui")
+    .map(({ role, content, ignored }) => ({ role, content, ignored_words: ignored ?? [] }));
 }
 
 export function dropAt(messages: ChatMsg[], index: number): ChatMsg[] {
