@@ -13,6 +13,10 @@ All notable changes to this project are listed here. The format follows
 - The assistant now knows today's date, can read a plan's shifts and required coverage, and can filter operators, absences, shifts and coverage by team, operator and date range.
 - After confirming, rejecting or hitting an error on a proposed change, the assistant receives the outcome (once all pending proposals are resolved) and can propose the next step, still requiring confirmation for each change and explaining errors without retrying on its own.
 
+### Changed
+
+- Raised minimum Python versions in `backend/requirements.txt` (Starlette 1.10.0, Alembic 1.20.1, Uvicorn 0.57.0, HTTPX 0.29.0) and `backend/requirements-dev.txt` (pytest 9.2.0); updated frontend and CI dependencies.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added
