@@ -36,6 +36,7 @@ heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes 
 - The Inter font is now bundled with the app (`@fontsource/inter`, SIL Open Font License 1.1)
   instead of being downloaded from Google Fonts.
 - Removed the unused Vite template files and replaced the Vite favicon with the project's own icon.
+- The assistant can now explain in broad terms how plans are built (a solver balancing hard rules and goals), still giving the practical reason first and avoiding unrequested internal details.
 
 ### Security
 
