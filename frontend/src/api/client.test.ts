@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../lib/i18n";
-import { api, apiFetch } from "./client";
+import { api, apiFetch, ApiError } from "./client";
 
 function mockFetch() {
   const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
@@ -35,5 +35,31 @@ describe("client API", () => {
     setLang("en");
     await apiFetch("/operators/import", { method: "POST", body: new FormData() });
     expect(headersOf(fetchMock)).toEqual({ "Accept-Language": "en" });
+  });
+
+  it("lancia ApiError con status, actionStatus e messaggio estratto quando la risposta HTTP fallisce", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ detail: "Errore di test", action_status: "failed" }), { status: 422 }),
+      ),
+    );
+    await expect(api("/assistant/actions/1/confirm", { method: "POST" })).rejects.toMatchObject({
+      name: "ApiError",
+      status: 422,
+      actionStatus: "failed",
+      message: "Errore di test",
+    });
+    await expect(api("/assistant/actions/1/confirm", { method: "POST" })).rejects.toBeInstanceOf(ApiError);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ detail: "Azione non trovata" }), { status: 404 })),
+    );
+    await expect(api("/assistant/actions/1/confirm", { method: "POST" })).rejects.toMatchObject({
+      status: 404,
+      actionStatus: undefined,
+      message: "Azione non trovata",
+    });
   });
 });

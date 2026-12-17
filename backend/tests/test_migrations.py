@@ -92,3 +92,36 @@ def test_upgrade_normalizes_existing_skills(tmp_path, monkeypatch):
     assert con.execute("SELECT skill FROM coverage_requirements").fetchall() == [("english",)]
     con.close()
     command.downgrade(cfg, "87c4bb53e297")  # i dati restano normalizzati
+
+
+def test_upgrade_adds_pending_action_batch_and_outcome(tmp_path, monkeypatch):
+    db = tmp_path / "pending.db"
+    cfg = alembic_config(monkeypatch, db)
+    command.upgrade(cfg, "a3f1c9d27e54")
+
+    con = sqlite3.connect(db)
+    con.execute(
+        "INSERT INTO pending_actions (id, tool_name, payload, status)"
+        " VALUES (1, 'run_plan', '{\"plan_id\": 1}', 'confirmed')"
+    )
+    con.commit()
+    con.close()
+
+    command.upgrade(cfg, "head")
+
+    con = sqlite3.connect(db)
+    rows = con.execute("SELECT id, tool_name, status, batch_id, outcome FROM pending_actions").fetchall()
+    assert rows == [(1, "run_plan", "confirmed", None, None)]
+    con.execute(
+        "INSERT INTO pending_actions (id, tool_name, payload, status, batch_id, outcome)"
+        " VALUES (2, 'create_absence', '{}', 'confirmed', 'b1', '{\"created\": \"absence\"}')"
+    )
+    added = con.execute("SELECT batch_id, outcome FROM pending_actions WHERE id = 2").fetchone()
+    assert added[0] == "b1" and json.loads(added[1]) == {"created": "absence"}
+    con.close()
+
+    command.downgrade(cfg, "a3f1c9d27e54")
+    con = sqlite3.connect(db)
+    cols = [r[1] for r in con.execute("PRAGMA table_info(pending_actions)").fetchall()]
+    con.close()
+    assert "batch_id" not in cols and "outcome" not in cols

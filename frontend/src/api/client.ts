@@ -11,12 +11,35 @@ export function apiFetch(path: string, opts: RequestInit = {}): Promise<Response
   });
 }
 
+export class ApiError extends Error {
+  readonly status: number;
+  readonly actionStatus?: string;
+  constructor(status: number, message: string, actionStatus?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.actionStatus = actionStatus;
+  }
+}
+
+function parseActionStatus(text: string): string | undefined {
+  try {
+    const val = (JSON.parse(text) as { action_status?: unknown })?.action_status;
+    return typeof val === "string" ? val : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function api<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const res = await apiFetch(path, {
     ...opts,
     headers: { "Content-Type": "application/json", ...opts.headers },
   });
-  if (!res.ok) throw new Error(apiErrorMessage(await res.text()));
+  if (!res.ok) {
+    const text = await res.text();
+    throw new ApiError(res.status, apiErrorMessage(text), parseActionStatus(text));
+  }
   return res.status === 204 ? (undefined as T) : res.json();
 }
 

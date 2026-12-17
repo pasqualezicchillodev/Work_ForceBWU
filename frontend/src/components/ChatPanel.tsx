@@ -6,20 +6,16 @@ import {
   useState,
 } from "react";
 import { api } from "../api/client";
-import { actionDoneMessage } from "../lib/actionResult";
-import { tryT, useT } from "../lib/i18n";
+import { ChatLabels, ChatSessionState, createChatRunner, initialChatState } from "../lib/chatFlow";
+import { t as translate, tryT, useT } from "../lib/i18n";
 import {
-  ChatMsg,
   DoubtChoice,
   DoubtPart,
   NameDoubt,
   candidateLabel,
-  dropAt,
   editedInput,
   replaceDoubtful,
   resolveDoubts,
-  saveMasked,
-  toRequest,
 } from "../lib/nameDoubts";
 import { PendingAction, pendingFields } from "../lib/pendingAction";
 import { Alert, Button, Icon, Input } from "./ui";
@@ -111,6 +107,13 @@ function fitFloat(f: ChatLayout["float"]) {
   return { x, y, w, h };
 }
 
+const CHAT_LABELS: ChatLabels = {
+  actionLabel,
+  cancelled: (label) => translate("chat.cancelled", { label }),
+  actionError: (label, msg) => translate("chat.actionError", { label, msg }),
+  error: (msg) => translate("chat.error", { msg }),
+};
+
 export default function ChatPanel({
   layout,
   setLayout,
@@ -119,8 +122,7 @@ export default function ChatPanel({
   setLayout: (update: (l: ChatLayout) => ChatLayout) => void;
 }) {
   const t = useT();
-  const [messages, setMessages] = useState<ChatMsg[]>([]);
-  const [pending, setPending] = useState<PendingAction[]>([]);
+  const [session, setSession] = useState<ChatSessionState>(initialChatState);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [resolving, setResolving] = useState<number | null>(null);
@@ -130,6 +132,19 @@ export default function ChatPanel({
     choices: (DoubtChoice | undefined)[];
     index: number;
   } | null>(null);
+  const runnerRef = useRef<ReturnType<typeof createChatRunner> | null>(null);
+  if (!runnerRef.current) {
+    runnerRef.current = createChatRunner(
+      session,
+      CHAT_LABELS,
+      api,
+      setSession,
+      setBusy,
+      setResolving,
+    );
+  }
+  const runner = runnerRef.current;
+  const { messages, pending, pendingResume } = session;
   const { open, mode } = layout;
   const setOpen = (v: boolean) => setLayout((l) => ({ ...l, open: v }));
   const [, rerender] = useState(0);
@@ -146,7 +161,7 @@ export default function ChatPanel({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView();
-  }, [messages, pending, doubt, open, mode]);
+  }, [messages, pending, pendingResume, doubt, open, mode]);
 
   // al resize del browser ricalcola i limiti di pannello e finestra
   useEffect(() => {
@@ -155,48 +170,15 @@ export default function ChatPanel({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const submit = async (next: ChatMsg[]) => {
-    const index = next.length - 1;
-    setBusy(true);
-    try {
-      const res = await api<{
-        reply: string;
-        reply_masked: string;
-        user_masked: string;
-        pending_actions: PendingAction[];
-        name_doubts: DoubtPart[];
-      }>("/assistant/chat", {
-        method: "POST",
-        body: JSON.stringify({ messages: toRequest(next) }),
-      });
-      if (res.name_doubts.length > 0) {
-        setDoubt({ parts: res.name_doubts, choices: [], index });
-        return;
-      }
-      setMessages((m) => [
-        ...saveMasked(m, index, res.user_masked),
-        { role: "assistant", content: res.reply_masked, display: res.reply },
-      ]);
-      setPending((p) => [...p, ...res.pending_actions]);
-    } catch (e) {
-      setMessages((m) => [
-        ...m,
-        { role: "assistant", content: t("chat.error", { msg: (e as Error).message }) },
-      ]);
-    } finally {
-      setBusy(false);
+  const send = async () => {
+    if (!input.trim() || busy || doubt || resolving !== null) return;
+    const res = await runner.send(input, () => setInput(""));
+    if (res.doubt) {
+      setDoubt({ parts: res.doubt, choices: [], index: runner.state().messages.length - 1 });
     }
   };
 
-  const send = () => {
-    if (!input.trim() || busy || doubt) return;
-    const next = [...messages, { role: "user" as const, content: input }];
-    setMessages(next);
-    setInput("");
-    void submit(next);
-  };
-
-  const choose = (index: number, choice: DoubtChoice) => {
+  const choose = async (index: number, choice: DoubtChoice) => {
     if (!doubt) return;
     const choices = [...doubt.choices];
     choices[index] = choice;
@@ -206,54 +188,30 @@ export default function ChatPanel({
       return;
     }
     const done = resolveDoubts(doubt.parts, choices as DoubtChoice[]);
-    const next = replaceDoubtful(messages, doubt.index, {
+    const next = replaceDoubtful(runner.state().messages, doubt.index, {
       role: "user",
       content: done.content,
       display: done.display,
       ignored: done.ignored,
     });
     setDoubt(null);
-    setMessages(next);
-    void submit(next);
+    const nextDoubts = await runner.submit(next);
+    if (nextDoubts) {
+      setDoubt({ parts: nextDoubts, choices: [], index: runner.state().messages.length - 1 });
+    }
   };
 
   const editMessage = () => {
     if (!doubt) return;
-    const m = messages[doubt.index];
+    const m = runner.state().messages[doubt.index];
     setInput(editedInput(m.display ?? m.content, input));
-    setMessages(dropAt(messages, doubt.index));
+    runner.dropMessage(doubt.index);
     setDoubt(null);
   };
 
-  const resolve = async (action: PendingAction, ok: boolean) => {
-    if (resolving !== null) return;
-    setResolving(action.id);
-    try {
-      const res = await api<{ result?: unknown }>(
-        `/assistant/actions/${action.id}/${ok ? "confirm" : "reject"}`,
-        { method: "POST" },
-      );
-      setPending((p) => p.filter((a) => a.id !== action.id));
-      const label = actionLabel(action.tool_name);
-      setMessages((m) => [
-        ...m,
-        {
-          role: "assistant",
-          content: ok ? actionDoneMessage(label, res.result) : t("chat.cancelled", { label }),
-        },
-      ]);
-    } catch (e) {
-      const label = actionLabel(action.tool_name);
-      setMessages((m) => [
-        ...m,
-        {
-          role: "assistant",
-          content: t("chat.actionError", { label, msg: (e as Error).message }),
-        },
-      ]);
-    } finally {
-      setResolving(null);
-    }
+  const resolve = (action: PendingAction, ok: boolean) => {
+    if (resolving !== null || busy || doubt !== null) return;
+    void runner.resolve(action, ok);
   };
 
   if (!open) return null;
@@ -304,22 +262,31 @@ export default function ChatPanel({
             {t("chat.greeting")}
           </p>
         )}
-        {messages.map((m, i) => (
-          <div
-            key={i}
-            className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
-          >
+        {messages.map((m, i) =>
+          m.visibility === "backend" ? null : (
             <div
-              className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 ${
-                m.role === "user"
-                  ? "rounded-br-sm bg-brand-600 text-white"
-                  : "rounded-bl-sm bg-neutral-100 text-neutral-900"
-              }`}
+              key={i}
+              className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
             >
-              {m.display ?? m.content}
+              <div
+                className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 ${
+                  m.role === "user"
+                    ? "rounded-br-sm bg-brand-600 text-white"
+                    : "rounded-bl-sm bg-neutral-100 text-neutral-900"
+                }`}
+              >
+                {m.display ?? m.content}
+              </div>
             </div>
+          ),
+        )}
+        {pendingResume !== null && !busy && (
+          <div className="flex justify-start">
+            <Button variant="secondary" size="sm" onClick={() => void runner.retryResume()}>
+              {t("chat.retry")}
+            </Button>
           </div>
-        ))}
+        )}
         {pending.map((a) => (
           <Alert key={a.id} tone="warning" className="space-y-1.5 text-xs">
             <div className="font-medium">
@@ -339,7 +306,7 @@ export default function ChatPanel({
               <Button
                 variant="primary"
                 size="sm"
-                disabled={resolving !== null || doubt !== null}
+                disabled={resolving !== null || busy || doubt !== null}
                 onClick={() => resolve(a, true)}
               >
                 {t("chat.confirm")}
@@ -347,7 +314,7 @@ export default function ChatPanel({
               <Button
                 variant="danger"
                 size="sm"
-                disabled={resolving !== null || doubt !== null}
+                disabled={resolving !== null || busy || doubt !== null}
                 onClick={() => resolve(a, false)}
               >
                 {t("chat.reject")}
@@ -404,7 +371,7 @@ export default function ChatPanel({
         </div>
         <Button
           onClick={send}
-          disabled={busy || doubt !== null}
+          disabled={busy || doubt !== null || resolving !== null}
           className="h-9 w-9 shrink-0 rounded-full p-0"
           aria-label={t("chat.send")}
         >

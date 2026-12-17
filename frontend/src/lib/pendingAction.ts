@@ -1,3 +1,4 @@
+import { ApiError } from "../api/client";
 import { t, tryT } from "./i18n";
 
 /** Azione dell'assistente in attesa di conferma, come la restituisce /assistant/chat. */
@@ -8,6 +9,7 @@ export interface PendingAction {
   /** nomi di operatori, team e piani a cui puntano gli id del payload
    * ("inesistente" se l'id non esiste) */
   labels?: Record<string, string | string[]>;
+  batch_id?: string | null;
 }
 
 export interface PendingField {
@@ -44,4 +46,36 @@ export function pendingFields(
     });
   }
   return fields;
+}
+
+/** Vero solo se il backend ha chiuso lo stato dell'azione (fallimento confermato o 409 già risolta). */
+export function isTerminalActionError(err: unknown): boolean {
+  return err instanceof ApiError && (err.actionStatus === "failed" || err.status === 409);
+}
+
+/** Aggiorna il lotto di azioni in attesa dopo una conferma/rifiuto/errore: tiene separati i batch
+ * diversi e quando un batch non ha più card aperte restituisce i suoi id per `/assistant/resume`. */
+export function resolveBatchStep(
+  pending: PendingAction[],
+  resolvedByBatch: Record<string, number[]>,
+  actionId: number,
+  removed: boolean,
+): { pending: PendingAction[]; resolvedByBatch: Record<string, number[]>; readyToResume: number[] | null } {
+  if (!removed) return { pending, resolvedByBatch, readyToResume: null };
+  const target = pending.find((a) => a.id === actionId);
+  const batchKey = target?.batch_id ?? "";
+  const nextPending = pending.filter((a) => a.id !== actionId);
+  const prevIds = resolvedByBatch[batchKey] ?? [];
+  const nextIds = prevIds.includes(actionId) ? prevIds : [...prevIds, actionId];
+  const stillOpen = nextPending.some((a) => (a.batch_id ?? "") === batchKey);
+  if (!stillOpen) {
+    const rest = { ...resolvedByBatch };
+    delete rest[batchKey];
+    return { pending: nextPending, resolvedByBatch: rest, readyToResume: nextIds };
+  }
+  return {
+    pending: nextPending,
+    resolvedByBatch: { ...resolvedByBatch, [batchKey]: nextIds },
+    readyToResume: null,
+  };
 }
