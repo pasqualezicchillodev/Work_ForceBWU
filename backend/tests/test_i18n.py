@@ -40,11 +40,15 @@ def test_csv_row_error_language(client):
 
 
 def test_system_prompt_language():
-    assert "Rispondi SEMPRE in italiano" in providers.system_prompt("it")
+    it_prompt = providers.system_prompt("it")
+    en_prompt = providers.system_prompt("en")
+    assert "Rispondi SEMPRE in italiano" in it_prompt
     assert "Rispondi SEMPRE in italiano" in providers.system_prompt()
-    assert "Always reply in English" in providers.system_prompt("en")
-    assert "Rispondi SEMPRE in italiano" not in providers.system_prompt("en")
-    assert "REGOLA FONDAMENTALE" in providers.system_prompt("en")
+    assert "Always reply in English" in en_prompt
+    assert "Rispondi SEMPRE in italiano" not in en_prompt
+    assert "solver" in en_prompt
+    assert "motivo pratico" in en_prompt
+    assert "REGOLA FONDAMENTALE" not in it_prompt
 
 
 def test_lang_from_header():
