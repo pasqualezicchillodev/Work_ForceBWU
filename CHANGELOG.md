@@ -15,7 +15,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
-- Raised minimum Python versions in `backend/requirements.txt` (Starlette 1.10.0, Alembic 1.20.1, Uvicorn 0.57.0, HTTPX 0.29.0) and `backend/requirements-dev.txt` (pytest 9.2.0); updated frontend and CI dependencies.
+- Raised the minimum versions of backend dependencies in `backend/requirements.txt` (Starlette 1.10.0, Alembic 1.20.1, Uvicorn 0.57.0, HTTPX 0.29.0) and `backend/requirements-dev.txt` (pytest 9.2.0); updated frontend and CI dependencies.
 
 ## [0.1.0] - 2026-12-17
 
