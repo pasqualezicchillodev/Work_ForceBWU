@@ -19,9 +19,8 @@ pip install -r requirements-dev.txt
 
 ## Pull requests
 
-- Branch from `develop` and open the pull request against `develop`, not against `main`
-  (GitHub proposes `main` by default: change the base branch). `main` receives `develop`
-  when a release is ready.
+- Branch from `develop` and open the pull request against `develop`. `main` receives
+  `develop` only when a release is ready.
 - Every change to application code comes with a test that fails without it.
 - Run both test suites before opening the pull request (see [Tests](README.md#tests)).
   The CI runs them again on every pull request.
