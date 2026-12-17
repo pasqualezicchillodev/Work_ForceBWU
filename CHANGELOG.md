@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Raised the minimum Pydantic version in `backend/requirements.txt` to 2.9.0 (required by FastAPI 0.168).
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
