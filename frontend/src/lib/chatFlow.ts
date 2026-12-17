@@ -188,15 +188,21 @@ export function createChatRunner(
         }
         const nextMessages = [...state.messages, bubble];
         const step = resolveBatchStep(state.pending, state.resolvedByBatch, action.id, removed);
+        const mergedResume = step.readyToResume
+          ? [
+              ...(state.pendingResume ?? []),
+              ...step.readyToResume.filter((id) => !state.pendingResume?.includes(id)),
+            ]
+          : state.pendingResume;
         commit({
           ...state,
           messages: nextMessages,
           pending: step.pending,
           resolvedByBatch: step.resolvedByBatch,
-          pendingResume: step.readyToResume ?? state.pendingResume,
+          pendingResume: mergedResume,
         });
-        if (step.readyToResume !== null) {
-          await runResume(step.readyToResume);
+        if (step.readyToResume !== null && mergedResume !== null) {
+          await runResume(mergedResume);
         }
       }, undefined),
   };

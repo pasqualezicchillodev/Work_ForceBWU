@@ -220,4 +220,49 @@ describe("chatFlow runner", () => {
     const msgs2 = runner.state().messages;
     expect(msgs2[msgs2.length - 1]?.display).toBe("Ripreso!");
   });
+
+  it("se il primo /resume fallisce e poi si risolve un secondo lotto, /resume riceve tutti gli id", async () => {
+    let failFirstResume = true;
+    const resumeCalls: number[][] = [];
+    const callApi = fakeApi(async (path: string, opts?: RequestInit) => {
+      if (path.startsWith("/assistant/actions/")) return { result: {} };
+      if (path === "/assistant/resume") {
+        const body = JSON.parse(opts?.body as string) as { action_ids: number[] };
+        resumeCalls.push(body.action_ids);
+        if (failFirstResume) {
+          failFirstResume = false;
+          throw new ApiError(504, "Timeout");
+        }
+        return {
+          reply: "Tutti gli esiti ricevuti.",
+          reply_masked: "Tutti gli esiti ricevuti.",
+          resume_masked: "Esito 1, 2, 3",
+          pending_actions: [],
+        };
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+
+    const a1 = act(1, "b1");
+    const a2 = act(2, "b1");
+    const a3 = act(3, "b2");
+    const runner = createChatRunner(
+      { ...initialChatState(), pending: [a1, a2, a3] },
+      labels,
+      callApi,
+      () => {},
+      () => {},
+    );
+
+    await runner.resolve(a1, true);
+    await runner.resolve(a2, true);
+    expect(resumeCalls).toEqual([[1, 2]]);
+    expect(runner.state().pendingResume).toEqual([1, 2]);
+    expect(runner.state().pending).toEqual([a3]);
+
+    await runner.resolve(a3, true);
+    expect(resumeCalls).toEqual([[1, 2], [1, 2, 3]]);
+    expect(runner.state().pendingResume).toBeNull();
+    expect(runner.state().pending).toEqual([]);
+  });
 });
