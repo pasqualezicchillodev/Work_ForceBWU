@@ -7,18 +7,25 @@ import {
 } from "react";
 import { api } from "../api/client";
 import { actionDoneMessage } from "../lib/actionResult";
+import { tryT, useT } from "../lib/i18n";
+import {
+  ChatMsg,
+  DoubtChoice,
+  DoubtPart,
+  NameDoubt,
+  candidateLabel,
+  dropAt,
+  editedInput,
+  replaceDoubtful,
+  resolveDoubts,
+  saveMasked,
+  toRequest,
+} from "../lib/nameDoubts";
 import { PendingAction, pendingFields } from "../lib/pendingAction";
 import { Alert, Button, Icon, Input } from "./ui";
 
-interface Msg { role: "user" | "assistant"; content: string }
-
-const ACTION_LABELS: Record<string, string> = {
-  create_operator: "Crea operatore",
-  create_absence: "Registra assenza",
-  set_coverage: "Imposta copertura",
-  run_plan: "Genera turni",
-  extend_plan: "Estendi piano",
-};
+/** Nome leggibile di un'azione dell'assistente; uno strumento sconosciuto resta com'è. */
+const actionLabel = (tool: string) => tryT(`tool.${tool}`) ?? tool;
 
 export interface ChatLayout {
   open: boolean;
@@ -111,11 +118,18 @@ export default function ChatPanel({
   layout: ChatLayout;
   setLayout: (update: (l: ChatLayout) => ChatLayout) => void;
 }) {
-  const [messages, setMessages] = useState<Msg[]>([]);
+  const t = useT();
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [pending, setPending] = useState<PendingAction[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [resolving, setResolving] = useState<number | null>(null);
+  // `index`: posizione del messaggio dubbio, che può non essere più l'ultimo
+  const [doubt, setDoubt] = useState<{
+    parts: DoubtPart[];
+    choices: (DoubtChoice | undefined)[];
+    index: number;
+  } | null>(null);
   const { open, mode } = layout;
   const setOpen = (v: boolean) => setLayout((l) => ({ ...l, open: v }));
   const [, rerender] = useState(0);
@@ -132,7 +146,7 @@ export default function ChatPanel({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView();
-  }, [messages, pending, open, mode]);
+  }, [messages, pending, doubt, open, mode]);
 
   // al resize del browser ricalcola i limiti di pannello e finestra
   useEffect(() => {
@@ -141,27 +155,74 @@ export default function ChatPanel({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const send = async () => {
-    if (!input.trim() || busy) return;
-    const next = [...messages, { role: "user" as const, content: input }];
-    setMessages(next);
-    setInput("");
+  const submit = async (next: ChatMsg[]) => {
+    const index = next.length - 1;
     setBusy(true);
     try {
-      const res = await api<{ reply: string; pending_actions: PendingAction[] }>(
-        "/assistant/chat",
-        { method: "POST", body: JSON.stringify({ messages: next }) },
-      );
-      setMessages((m) => [...m, { role: "assistant", content: res.reply }]);
+      const res = await api<{
+        reply: string;
+        reply_masked: string;
+        user_masked: string;
+        pending_actions: PendingAction[];
+        name_doubts: DoubtPart[];
+      }>("/assistant/chat", {
+        method: "POST",
+        body: JSON.stringify({ messages: toRequest(next) }),
+      });
+      if (res.name_doubts.length > 0) {
+        setDoubt({ parts: res.name_doubts, choices: [], index });
+        return;
+      }
+      setMessages((m) => [
+        ...saveMasked(m, index, res.user_masked),
+        { role: "assistant", content: res.reply_masked, display: res.reply },
+      ]);
       setPending((p) => [...p, ...res.pending_actions]);
     } catch (e) {
       setMessages((m) => [
         ...m,
-        { role: "assistant", content: `Errore: ${(e as Error).message}` },
+        { role: "assistant", content: t("chat.error", { msg: (e as Error).message }) },
       ]);
     } finally {
       setBusy(false);
     }
+  };
+
+  const send = () => {
+    if (!input.trim() || busy || doubt) return;
+    const next = [...messages, { role: "user" as const, content: input }];
+    setMessages(next);
+    setInput("");
+    void submit(next);
+  };
+
+  const choose = (index: number, choice: DoubtChoice) => {
+    if (!doubt) return;
+    const choices = [...doubt.choices];
+    choices[index] = choice;
+    const doubts = doubt.parts.filter((p) => typeof p !== "string");
+    if (doubts.some((_, i) => choices[i] === undefined)) {
+      setDoubt({ ...doubt, choices });
+      return;
+    }
+    const done = resolveDoubts(doubt.parts, choices as DoubtChoice[]);
+    const next = replaceDoubtful(messages, doubt.index, {
+      role: "user",
+      content: done.content,
+      display: done.display,
+      ignored: done.ignored,
+    });
+    setDoubt(null);
+    setMessages(next);
+    void submit(next);
+  };
+
+  const editMessage = () => {
+    if (!doubt) return;
+    const m = messages[doubt.index];
+    setInput(editedInput(m.display ?? m.content, input));
+    setMessages(dropAt(messages, doubt.index));
+    setDoubt(null);
   };
 
   const resolve = async (action: PendingAction, ok: boolean) => {
@@ -173,21 +234,21 @@ export default function ChatPanel({
         { method: "POST" },
       );
       setPending((p) => p.filter((a) => a.id !== action.id));
-      const label = ACTION_LABELS[action.tool_name] ?? action.tool_name;
+      const label = actionLabel(action.tool_name);
       setMessages((m) => [
         ...m,
         {
           role: "assistant",
-          content: ok ? actionDoneMessage(label, res.result) : `❌ Annullato: ${label}`,
+          content: ok ? actionDoneMessage(label, res.result) : t("chat.cancelled", { label }),
         },
       ]);
     } catch (e) {
-      const label = ACTION_LABELS[action.tool_name] ?? action.tool_name;
+      const label = actionLabel(action.tool_name);
       setMessages((m) => [
         ...m,
         {
           role: "assistant",
-          content: `⚠️ Errore su ${label}: ${(e as Error).message}`,
+          content: t("chat.actionError", { label, msg: (e as Error).message }),
         },
       ]);
     } finally {
@@ -215,19 +276,19 @@ export default function ChatPanel({
       }
     >
       <div className="min-w-0">
-        <div className="font-semibold">R2D2</div>
-        <div className="text-xs text-brand-100">Dati, turni e alert</div>
+        <div className="font-semibold">{t("chat.name")}</div>
+        <div className="text-xs text-brand-100">{t("chat.subtitle")}</div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <HeaderButton
-          label={mode === "docked" ? "Stacca in una finestra" : "Aggancia a destra"}
+          label={mode === "docked" ? t("chat.undock") : t("chat.dock")}
           onClick={() =>
             setLayout((l) => ({ ...l, mode: l.mode === "docked" ? "floating" : "docked" }))
           }
         >
           <Icon name={mode === "docked" ? "popout" : "dock"} size={16} />
         </HeaderButton>
-        <HeaderButton label="Nascondi R2D2" onClick={() => setOpen(false)}>
+        <HeaderButton label={t("chat.hide")} onClick={() => setOpen(false)}>
           <Icon name="close" size={16} />
         </HeaderButton>
       </div>
@@ -240,7 +301,7 @@ export default function ChatPanel({
       <div className="flex-1 space-y-2 overflow-y-auto p-3 text-sm">
         {messages.length === 0 && (
           <p className="text-xs text-neutral-400">
-            Ciao, sono R2D2. Chiedimi di inserire dati, generare turni o spiegare gli alert.
+            {t("chat.greeting")}
           </p>
         )}
         {messages.map((m, i) => (
@@ -255,14 +316,14 @@ export default function ChatPanel({
                   : "rounded-bl-sm bg-neutral-100 text-neutral-900"
               }`}
             >
-              {m.content}
+              {m.display ?? m.content}
             </div>
           </div>
         ))}
         {pending.map((a) => (
           <Alert key={a.id} tone="warning" className="space-y-1.5 text-xs">
             <div className="font-medium">
-              Conferma azione: {ACTION_LABELS[a.tool_name] ?? a.tool_name}
+              {t("chat.confirmAction", { label: actionLabel(a.tool_name) })}
             </div>
             <div className="space-y-0.5">
               {pendingFields(a.payload, a.labels).map((f) => (
@@ -278,22 +339,49 @@ export default function ChatPanel({
               <Button
                 variant="primary"
                 size="sm"
-                disabled={resolving !== null}
+                disabled={resolving !== null || doubt !== null}
                 onClick={() => resolve(a, true)}
               >
-                Conferma
+                {t("chat.confirm")}
               </Button>
               <Button
                 variant="danger"
                 size="sm"
-                disabled={resolving !== null}
+                disabled={resolving !== null || doubt !== null}
                 onClick={() => resolve(a, false)}
               >
-                Rifiuta
+                {t("chat.reject")}
               </Button>
             </div>
           </Alert>
         ))}
+        {doubt && (
+          <Alert tone="warning" className="space-y-2 text-xs">
+            <div className="font-medium">{t("chat.doubtTitle")}</div>
+            {doubt.parts
+              .filter((p): p is NameDoubt => typeof p !== "string")
+              .map((d, i) =>
+                doubt.choices[i] === undefined ? (
+                  <div key={i} className="space-y-1">
+                    <div>{t("chat.doubtQuestion", { text: d.text })}</div>
+                    <div className="flex flex-wrap gap-2">
+                      {d.candidates.map((c) => (
+                        <Button key={c.id} variant="primary" size="sm" onClick={() => choose(i, c.id)}>
+                          {candidateLabel(d, c)}
+                        </Button>
+                      ))}
+                      <Button variant="secondary" size="sm" onClick={() => choose(i, "none")}>
+                        {t("chat.notOperator")}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null,
+              )}
+            <Button variant="secondary" size="sm" onClick={editMessage}>
+              {t("chat.editMessage")}
+            </Button>
+          </Alert>
+        )}
         {busy && (
           <div className="flex justify-start">
             <div className="flex gap-1 rounded-2xl rounded-bl-sm bg-neutral-100 px-3 py-3">
@@ -309,16 +397,16 @@ export default function ChatPanel({
         <div className="flex-1">
           <Input
             value={input}
-            placeholder="Scrivi…"
+            placeholder={t("chat.placeholder")}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && send()}
           />
         </div>
         <Button
           onClick={send}
-          disabled={busy}
+          disabled={busy || doubt !== null}
           className="h-9 w-9 shrink-0 rounded-full p-0"
-          aria-label="Invia"
+          aria-label={t("chat.send")}
         >
           <Icon name="send" size={15} />
         </Button>
@@ -331,14 +419,14 @@ export default function ChatPanel({
     return (
       <div
         role="dialog"
-        aria-label="R2D2, l'assistente"
+        aria-label={t("chat.dialogLabel")}
         className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-surface shadow-elevated"
         style={{ left: f.x, top: f.y, width: f.w, height: f.h }}
       >
         {body}
         <div
           aria-hidden="true"
-          title="Trascina per ridimensionare"
+          title={t("chat.resize")}
           className="absolute bottom-0 right-0 flex h-4 w-4 cursor-nwse-resize touch-none items-end justify-end p-0.5 text-neutral-400"
           onPointerDown={(e) =>
             dragFrom(e, "nwse-resize", (dx, dy) =>
@@ -362,7 +450,7 @@ export default function ChatPanel({
     setLayout((l) => ({ ...l, width: clamp(w, DOCK_MIN, dockMax()) }));
   return (
     <aside
-      aria-label="R2D2, l'assistente"
+      aria-label={t("chat.dialogLabel")}
       className="relative flex shrink-0 flex-col border-l border-neutral-200 bg-surface"
       style={{ width }}
     >
@@ -370,7 +458,7 @@ export default function ChatPanel({
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="Larghezza del pannello di R2D2"
+        aria-label={t("chat.widthLabel")}
         aria-valuenow={width}
         aria-valuemin={DOCK_MIN}
         aria-valuemax={dockMax()}

@@ -1,3 +1,4 @@
+import os
 from typing import Literal
 
 from fastapi import APIRouter, Depends
@@ -22,11 +23,22 @@ class AssistantSettings(BaseModel):
     clear_key: bool = False
 
 
+def env_key() -> str:
+    return os.environ.get("WORKFORCE_API_KEY", "").strip()
+
+
+def effective_key(value: dict) -> str:
+    """La chiave da usare: WORKFORCE_API_KEY se impostata, altrimenti quella salvata nel database."""
+    return env_key() or value.get("api_key", "")
+
+
 def _public(value: dict) -> dict:
     """Le impostazioni come le vede il client: mai la chiave, solo se c'è e gli ultimi 4 caratteri."""
-    key = value.get("api_key", "")
+    key = effective_key(value)
     out = {k: v for k, v in value.items() if k != "api_key"}
     out["has_key"] = bool(key)
+    # da dove viene la chiave: "env" (variabile d'ambiente), "db" (salvata dalla pagina) o ""
+    out["key_source"] = "env" if env_key() else "db" if key else ""
     # Una chiave corta si rivelerebbe quasi tutta: in quel caso niente caratteri in chiaro.
     out["api_key_hint"] = ("••••" + key[-4:] if len(key) >= 8 else "••••") if key else ""
     return out
@@ -44,9 +56,10 @@ def put_assistant_settings(data: AssistantSettings, db: Session = Depends(get_db
     value = data.model_dump(exclude={"clear_key"})
     if data.clear_key:
         value["api_key"] = ""
-    elif not value["api_key"] and s:
+    elif env_key() or not value["api_key"]:
         # Il client non riceve la chiave salvata: un campo vuoto vuol dire "lasciala com'è".
-        value["api_key"] = s.value.get("api_key", "")
+        # Con WORKFORCE_API_KEY impostata la chiave del corpo si ignora allo stesso modo.
+        value["api_key"] = s.value.get("api_key", "") if s else ""
     if s:
         s.value = value
     else:

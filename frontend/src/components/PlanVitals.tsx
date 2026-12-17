@@ -1,6 +1,7 @@
 import { ReactNode, useState } from "react";
 import { Popover, Segmented } from "./ui";
 import { formatDate } from "../lib/format";
+import { tn, useT } from "../lib/i18n";
 
 export type PlanTab = "grid" | "heatmap" | "alerts";
 
@@ -43,6 +44,7 @@ function coverageBar(coverage: number) {
  * details they used to show inline move into popovers.
  */
 export default function PlanVitals({ vitals, tab, onTabChange, inline }: Props) {
+  const t = useT();
   const [open, setOpen] = useState<{ kind: "gaps" | "soft"; x: number; y: number } | null>(
     null,
   );
@@ -67,14 +69,14 @@ export default function PlanVitals({ vitals, tab, onTabChange, inline }: Props) 
       }
     >
       <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden text-xs">
-        <Metric label="Copertura">
+        <Metric label={t("vitals.coverage")}>
           <span className="font-semibold tabular-nums text-neutral-900">
             {vitals.coverage}%
           </span>
           <span
             className="ml-1.5 h-1.5 w-14 overflow-hidden rounded-full bg-neutral-200"
             role="img"
-            aria-label={`Copertura ${vitals.coverage}%`}
+            aria-label={t("vitals.coverageAria", { n: vitals.coverage })}
           >
             <span
               className={`block h-full rounded-full ${coverageBar(vitals.coverage)}`}
@@ -91,7 +93,7 @@ export default function PlanVitals({ vitals, tab, onTabChange, inline }: Props) 
           tone={vitals.gapCells > 0 ? "alert" : "calm"}
         >
           <span className="font-semibold tabular-nums">{vitals.gapCells}</span>{" "}
-          {vitals.gapCells === 1 ? "buco" : "buchi"}
+          {tn("vitals.gap", vitals.gapCells)}
           {vitals.gapCells > 0 && (
             <span className="font-normal"> ({vitals.missingHours}h)</span>
           )}
@@ -104,7 +106,7 @@ export default function PlanVitals({ vitals, tab, onTabChange, inline }: Props) 
           expanded={open?.kind === "soft"}
           tone={vitals.softCount > 0 ? "warn" : "calm"}
         >
-          <span className="font-semibold tabular-nums">{vitals.softCount}</span> soft
+          <span className="font-semibold tabular-nums">{vitals.softCount}</span> {t("vitals.soft")}
         </Disclosure>
 
         <Sep className="hidden lg:inline" />
@@ -113,7 +115,7 @@ export default function PlanVitals({ vitals, tab, onTabChange, inline }: Props) 
           <span className="font-semibold tabular-nums text-neutral-900">
             {vitals.hours}h
           </span>{" "}
-          su {vitals.turni} turni
+          {t("vitals.onShifts", { n: vitals.turni })}
         </span>
 
         <Sep className="hidden xl:inline" />
@@ -122,7 +124,7 @@ export default function PlanVitals({ vitals, tab, onTabChange, inline }: Props) 
           <span className="font-semibold tabular-nums text-neutral-900">
             {vitals.absences}
           </span>{" "}
-          {vitals.absences === 1 ? "assenza" : "assenze"} nel periodo
+          {tn("vitals.absence", vitals.absences)}
         </span>
       </div>
 
@@ -131,9 +133,9 @@ export default function PlanVitals({ vitals, tab, onTabChange, inline }: Props) 
         value={tab}
         onChange={onTabChange}
         options={[
-          { value: "grid", label: "Griglia turni" },
-          { value: "heatmap", label: "Copertura oraria" },
-          { value: "alerts", label: "Alert" },
+          { value: "grid", label: t("vitals.tabGrid") },
+          { value: "heatmap", label: t("vitals.tabHeatmap") },
+          { value: "alerts", label: t("vitals.tabAlerts") },
         ]}
       />
 
@@ -141,17 +143,16 @@ export default function PlanVitals({ vitals, tab, onTabChange, inline }: Props) 
         <Popover x={open.x} y={open.y} onDismiss={() => setOpen(null)}>
           <div className="space-y-2">
             <div className="text-xs font-semibold text-neutral-900">
-              Buchi di copertura
+              {t("vitals.gapsTitle")}
             </div>
             {vitals.gapCells === 0 ? (
               <p className="text-xs text-neutral-600">
-                Ogni ora richiesta è coperta.
+                {t("vitals.allCovered")}
               </p>
             ) : (
               <>
                 <p className="text-xs text-neutral-600">
-                  {vitals.gapCells} celle scoperte, {vitals.missingHours} ore-uomo
-                  mancanti.
+                  {t("vitals.gapsSummary", { cells: vitals.gapCells, hours: vitals.missingHours })}
                 </p>
                 <div className="flex h-8 items-end gap-px" aria-hidden="true">
                   {vitals.dayMiss.map((m, i) => (
@@ -185,10 +186,10 @@ export default function PlanVitals({ vitals, tab, onTabChange, inline }: Props) 
       {open?.kind === "soft" && (
         <Popover x={open.x} y={open.y} onDismiss={() => setOpen(null)}>
           <div className="space-y-2">
-            <div className="text-xs font-semibold text-neutral-900">Vincoli soft</div>
+            <div className="text-xs font-semibold text-neutral-900">{t("vitals.softTitle")}</div>
             {vitals.softKinds.length === 0 ? (
               <p className="text-xs text-neutral-600">
-                Nessuna violazione soft: il piano rispetta anche le preferenze.
+                {t("vitals.noSoft")}
               </p>
             ) : (
               <ul className="space-y-1 text-xs text-neutral-700">

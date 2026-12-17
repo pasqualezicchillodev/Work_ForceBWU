@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
+from app.i18n import t
 from app.rules import PlanRules
 from app.solver.catalog import WEEKDAYS
 
@@ -20,10 +21,9 @@ class TeamIn(TeamBase):
         # turni oltre le 24. null = giorno chiuso.
         for day, window in hours.items():
             if day not in WEEKDAYS:
-                raise ValueError(f"Giorno non valido: {day} (usa {', '.join(WEEKDAYS)})")
+                raise ValueError(t("v_day_invalid", day=day, days=", ".join(WEEKDAYS)))
             if window is not None and not (len(window) == 2 and 0 <= window[0] < window[1] <= 24):
-                raise ValueError(f"Orario di {day} non valido: servono apertura e chiusura, "
-                                 "con 0 <= apertura < chiusura <= 24")
+                raise ValueError(t("v_window_invalid", day=day))
         return hours
 
 
@@ -34,6 +34,11 @@ class TeamOut(TeamBase):
     id: int
 
 
+def normalize_skill(skill: str) -> str:
+    """Unico punto di normalizzazione delle skill: «English » e «english» sono la stessa."""
+    return skill.strip().lower()
+
+
 class OperatorIn(BaseModel):
     name: str
     daily_hours: Literal[4, 6, 8] = 8
@@ -41,6 +46,11 @@ class OperatorIn(BaseModel):
     overtime_allowed: bool = False
     skills: list[str] = []
     team_ids: list[int] = []
+
+    @field_validator("skills")
+    @classmethod
+    def _normalize_skills(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(s for s in map(normalize_skill, v) if s))
 
 
 class TeamAssignIn(BaseModel):
@@ -78,12 +88,12 @@ class AbsencePeriod(AbsenceBase):
     @model_validator(mode="after")
     def _check_period(self):
         if self.end_date < self.start_date:
-            raise ValueError("end_date deve essere >= start_date")
+            raise ValueError(t("v_absence_dates"))
         # giornata intera (nessuna ora) o fascia completa: il solver confronta entrambe
         if (self.start_hour is None) != (self.end_hour is None):
-            raise ValueError("Per un'assenza a ore servono sia start_hour sia end_hour")
+            raise ValueError(t("v_absence_both_hours"))
         if self.start_hour is not None and not (0 <= self.start_hour < self.end_hour <= 24):
-            raise ValueError("Orario dell'assenza non valido: serve 0 <= start_hour < end_hour <= 24")
+            raise ValueError(t("v_absence_hours"))
         return self
 
 
@@ -91,7 +101,7 @@ class AbsenceIn(AbsencePeriod):
     @model_validator(mode="after")
     def _check_type(self):
         if self.type not in ABSENCE_TYPES:
-            raise ValueError(f"Tipo di assenza non valido: usa {', '.join(ABSENCE_TYPES)}")
+            raise ValueError(t("v_absence_type", types=", ".join(ABSENCE_TYPES)))
         return self
 
 
@@ -109,6 +119,11 @@ class CoverageIn(BaseModel):
     required: int = Field(ge=0)
     required_skill: int = Field(default=0, ge=0)
     skill: str = "english"
+
+    @field_validator("skill")
+    @classmethod
+    def _normalize_skill(cls, v: str) -> str:
+        return normalize_skill(v) or "english"
 
 
 class CoverageOut(CoverageIn):
@@ -130,7 +145,7 @@ class PlanIn(PlanBase):
     @model_validator(mode="after")
     def _check_dates(self):
         if self.end_date < self.start_date:
-            raise ValueError("La data di fine non può precedere la data di inizio")
+            raise ValueError(t("v_plan_dates"))
         return self
 
 
@@ -166,9 +181,9 @@ class AssignmentIn(AssignmentBase):
     @model_validator(mode="after")
     def _check_hours(self):
         if self.end_hour <= self.start_hour:
-            raise ValueError("end_hour deve essere > start_hour")
+            raise ValueError(t("v_end_hour"))
         if self.break_hour is not None and not (self.start_hour < self.break_hour < self.end_hour):
-            raise ValueError("break_hour deve stare tra start_hour ed end_hour")
+            raise ValueError(t("v_break_hour"))
         return self
 
 

@@ -1,4 +1,6 @@
-/** Azione di R2D2 in attesa di conferma, come la restituisce /assistant/chat. */
+import { t, tryT } from "./i18n";
+
+/** Azione dell'assistente in attesa di conferma, come la restituisce /assistant/chat. */
 export interface PendingAction {
   id: number;
   tool_name: string;
@@ -16,32 +18,10 @@ export interface PendingField {
   ids: string | null;
 }
 
-const FIELD_LABELS: Record<string, string> = {
-  name: "Nome",
-  daily_hours: "Ore giornaliere",
-  max_days_per_week: "Giorni max/settimana",
-  overtime_allowed: "Straordinari consentiti",
-  skills: "Competenze",
-  team_ids: "Team",
-  operator_id: "Operatore",
-  operator_ids: "Operatori",
-  type: "Tipo",
-  start_date: "Dal",
-  end_date: "Al",
-  team_id: "Team",
-  date: "Data",
-  hour: "Ora",
-  required: "Richiesti",
-  required_skill: "Richiesti con competenza",
-  skill: "Competenza",
-  plan_id: "Piano",
-  weeks: "Settimane",
-};
-
 function fieldValue(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (Array.isArray(value)) return value.length ? value.join(", ") : null;
-  if (typeof value === "boolean") return value ? "Sì" : "No";
+  if (typeof value === "boolean") return value ? t("common.yes") : t("common.no");
   return String(value);
 }
 
@@ -58,7 +38,7 @@ export function pendingFields(
     const named = key in labels ? fieldValue(labels[key]) : null;
     fields.push({
       key,
-      label: FIELD_LABELS[key] ?? key,
+      label: tryT(`field.${key}`) ?? key,
       value: named ?? rawValue,
       ids: named === null ? null : rawValue,
     });

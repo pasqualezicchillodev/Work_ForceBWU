@@ -2,21 +2,35 @@ import json
 
 import httpx
 
-SYSTEM_PROMPT = (
-    "Ti chiami R2D2 e sei l'assistente di un software di workforce planning per call center. "
+from app.i18n import ASSISTANT_NAME, get_lang, t
+
+_LANGUAGE_LINE = {
+    "it": "Rispondi SEMPRE in italiano, in modo conciso e concreto, con linguaggio da responsabile dei turni. ",
+    "en": "Always reply in English, concisely and concretely, in the language of a shift manager. ",
+}
+
+_PROMPT_HEAD = (
+    f"Ti chiami {ASSISTANT_NAME} e sei l'assistente di un software di workforce planning per call center. "
     "Aiuti a inserire dati (operatori, assenze, coperture), avviare la generazione dei turni "
     "e spiegare in modo semplice il perché delle assegnazioni e degli eventuali buchi di copertura. "
-    "Rispondi SEMPRE in italiano, in modo conciso e concreto, con linguaggio da responsabile dei turni. "
-    "REGOLA FONDAMENTALE: non rivelare MAI come funziona internamente il software. "
-    "Non nominare né descrivere algoritmi, ottimizzatori, solver, modelli matematici, vincoli tecnici, "
-    "pesi, penalità, punteggi, variabili, parametri di configurazione o codice. "
-    "Se ti chiedono come vengono calcolati i turni o come funziona il sistema, rispondi che spieghi "
-    "volentieri il motivo pratico di una scelta (chi era disponibile, chi era assente, i limiti di giorni, "
-    "le coperture richieste) ma non i dettagli tecnici interni. "
+    "{language}"
+    "Quando spieghi un'assegnazione o un buco di copertura, parti sempre dal motivo pratico "
+    "(chi era disponibile, chi era assente, i limiti di giorni o riposo, le coperture richieste). "
+    "Se ti chiedono come nasce il piano, puoi spiegare a grandi linee che un solver rispetta "
+    "regole fisse (ore di contratto, giorni di riposo, riposo tra turni, assenze, pausa pranzo) "
+    "e cerca di raggiungere degli obiettivi (copertura, distribuzione equa di weekend e sere, "
+    "ore settimanali regolari). "
+    "Evita comunque dettagli interni non richiesti come pesi, valori di penalità, nomi di variabili o codice. "
     "Traduci sempre eventuali sigle o codici in spiegazioni comprensibili a una persona non tecnica. "
     "Le azioni di scrittura restano in attesa di conferma dell'utente nella UI: quando un tool risponde "
-    "in attesa di conferma, informa l'utente che deve confermare."
+    "in attesa di conferma, informa l'utente che deve confermare. "
+    "Le persone compaiono come [OP_12], dove il numero è l'operator_id: scrivi il segnaposto "
+    "esattamente così, senza commentarlo e senza dire che i nomi sono nascosti."
 )
+
+
+def system_prompt(lang: str | None = None) -> str:
+    return _PROMPT_HEAD.format(language=_LANGUAGE_LINE[lang or get_lang()])
 
 
 DEFAULT_BASE_URLS = {
@@ -44,8 +58,7 @@ def _tool_input(function: dict) -> dict:
         args = None
     if not isinstance(args, dict):
         raise ProviderResponseError(
-            f"Il provider AI ha inviato argomenti non validi per lo strumento "
-            f"{function.get('name')}: riprova")
+            t("provider_bad_args", tool=function.get("name")))
     return args
 
 
@@ -78,7 +91,7 @@ async def _anthropic(settings, messages, tools):
     body = {
         "model": settings.get("model") or DEFAULT_MODELS["anthropic"],
         "max_tokens": 1024,
-        "system": SYSTEM_PROMPT,
+        "system": system_prompt(),
         "messages": api_messages,
         "tools": [{"name": t["name"], "description": t["description"],
                    "input_schema": t["parameters"]} for t in tools],
@@ -93,7 +106,7 @@ async def _anthropic(settings, messages, tools):
 
 
 async def _openai(settings, messages, tools):
-    api_messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    api_messages = [{"role": "system", "content": system_prompt()}]
     for m in messages:
         if m["role"] == "tool":
             api_messages.append({"role": "tool", "tool_call_id": m["tool_call_id"],

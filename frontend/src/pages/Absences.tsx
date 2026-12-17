@@ -11,54 +11,58 @@ import {
   Select,
 } from "../components/ui";
 import { formatDate, initials, monthName } from "../lib/format";
+import { Key, tn, useT } from "../lib/i18n";
 import { datesOf } from "../lib/planMath";
 
-const TYPES: [string, string][] = [
-  ["vacation", "Ferie"],
-  ["permit", "Permesso"],
-  ["sick", "Malattia"],
-];
+const TYPE_KEYS = ["vacation", "permit", "sick"] as const;
 
 const TYPE_META: Record<
   string,
-  { label: string; code: string; solid: string; chip: string }
+  { label: Key; code: Key; solid: string; chip: string }
 > = {
   vacation: {
-    label: "Ferie",
-    code: "FER",
+    label: "abs.vacation",
+    code: "abs.code.vacation",
     solid: "bg-brand-300 text-brand-900",
     chip: "bg-brand-100 text-brand-800",
   },
   permit: {
-    label: "Permesso",
-    code: "PER",
+    label: "abs.permit",
+    code: "abs.code.permit",
     solid: "bg-warning-300 text-warning-900",
     chip: "bg-warning-100 text-warning-800",
   },
   sick: {
-    label: "Malattia",
-    code: "MAL",
+    label: "abs.sick",
+    code: "abs.code.sick",
     solid: "bg-danger-300 text-danger-900",
     chip: "bg-danger-100 text-danger-800",
   },
 };
 
-const FILTERS = ["Tutte", "Ferie", "Permessi", "Malattia"] as const;
-const FILTER_MAP: Record<string, string | null> = {
-  Tutte: null,
-  Ferie: "vacation",
-  Permessi: "permit",
-  Malattia: "sick",
+const FILTERS = ["all", "vacation", "permit", "sick"] as const;
+const FILTER_MAP: Record<(typeof FILTERS)[number], string | null> = {
+  all: null,
+  vacation: "vacation",
+  permit: "permit",
+  sick: "sick",
+};
+const FILTER_LABELS: Record<(typeof FILTERS)[number], Key> = {
+  all: "abs.all",
+  vacation: "abs.vacation",
+  permit: "abs.permits",
+  sick: "abs.sick",
 };
 
 const empty = { operator_id: 0, type: "vacation", start_date: "", end_date: "" };
 
 export default function Absences() {
+  const t = useT();
   const [absences, setAbsences] = useState<Absence[]>([]);
   const [operators, setOperators] = useState<Operator[]>([]);
   const [form, setForm] = useState(empty);
   const [formOpen, setFormOpen] = useState(false);
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("Tutte");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
   const [error, setError] = useState<string | null>(null);
 
   const load = () => api<Absence[]>("/absences").then(setAbsences);
@@ -93,10 +97,10 @@ export default function Absences() {
   });
 
   const counts = {
-    Tutte: monthAbsences.length,
-    Ferie: monthAbsences.filter((a) => a.type === "vacation").length,
-    Permessi: monthAbsences.filter((a) => a.type === "permit").length,
-    Malattia: monthAbsences.filter((a) => a.type === "sick").length,
+    all: monthAbsences.length,
+    vacation: monthAbsences.filter((a) => a.type === "vacation").length,
+    permit: monthAbsences.filter((a) => a.type === "permit").length,
+    sick: monthAbsences.filter((a) => a.type === "sick").length,
   };
 
   const save = async () => {
@@ -117,24 +121,25 @@ export default function Absences() {
     <PageScroll className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-neutral-900">Assenze</h1>
+          <h1 className="text-xl font-semibold text-neutral-900">{t("nav.absences")}</h1>
           <p className="mt-0.5 text-sm text-neutral-500">
-            Timeline {mese} · {monthAbsences.length} assenze nel mese
+            {t("absences.subtitle", { month: mese })} ·{" "}
+            {tn("absences.inMonth", monthAbsences.length)}
           </p>
         </div>
         <Button onClick={() => setFormOpen((v) => !v)} className="gap-1.5">
           <Icon name="plus" size={14} />
-          Registra assenza
+          {t("absences.add")}
         </Button>
       </div>
 
       {error && <Alert tone="danger">{error}</Alert>}
 
       {formOpen && (
-        <Card title="Registra assenza" className="max-w-md">
+        <Card title={t("absences.add")} className="max-w-md">
           <div className="space-y-3">
             <label className="block text-xs text-neutral-600">
-              Operatore
+              {t("absences.operator")}
               <Select
                 className="mt-1"
                 value={form.operator_id}
@@ -142,7 +147,7 @@ export default function Absences() {
                   setForm({ ...form, operator_id: Number(e.target.value) })
                 }
               >
-                <option value={0}>Operatore…</option>
+                <option value={0}>{t("absences.operatorPlaceholder")}</option>
                 {operators.map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.name}
@@ -151,21 +156,21 @@ export default function Absences() {
               </Select>
             </label>
             <label className="block text-xs text-neutral-600">
-              Tipo
+              {t("absences.type")}
               <Select
                 className="mt-1"
                 value={form.type}
                 onChange={(e) => setForm({ ...form, type: e.target.value })}
               >
-                {TYPES.map(([k, l]) => (
+                {TYPE_KEYS.map((k) => (
                   <option key={k} value={k}>
-                    {l}
+                    {t(TYPE_META[k].label)}
                   </option>
                 ))}
               </Select>
             </label>
             <label className="block text-xs text-neutral-600">
-              Dal
+              {t("common.from")}
               <Input
                 type="date"
                 className="mt-1"
@@ -174,7 +179,7 @@ export default function Absences() {
               />
             </label>
             <label className="block text-xs text-neutral-600">
-              Al
+              {t("common.to")}
               <Input
                 type="date"
                 className="mt-1"
@@ -186,13 +191,13 @@ export default function Absences() {
               onClick={save}
               disabled={!form.operator_id || !form.start_date || !form.end_date}
             >
-              Aggiungi
+              {t("absences.submit")}
             </Button>
           </div>
         </Card>
       )}
 
-      <Card title={`Timeline — ${mese}`}>
+      <Card title={t("absences.timeline", { month: mese })}>
         <div className="space-y-2 overflow-x-auto">
           <div
             className="grid text-[10px] text-neutral-400"
@@ -248,9 +253,9 @@ export default function Absences() {
                         key={a.id}
                         className={`absolute top-0.5 bottom-0.5 flex items-center overflow-hidden rounded px-1 text-[9px] font-semibold ${meta.solid}`}
                         style={{ left: `${left}%`, width: `${Math.max(width, 2)}%` }}
-                        title={`${meta.label}: ${a.start_date} → ${a.end_date}`}
+                        title={`${t(meta.label)}: ${a.start_date} → ${a.end_date}`}
                       >
-                        <span className="truncate">{meta.label}</span>
+                        <span className="truncate">{t(meta.label)}</span>
                       </div>
                     );
                   })}
@@ -260,7 +265,7 @@ export default function Absences() {
           })}
           {timelineOps.length === 0 && (
             <p className="py-4 text-center text-sm text-neutral-500">
-              Nessuna assenza in {mese}.
+              {t("absences.noneInMonth", { month: mese })}
             </p>
           )}
         </div>
@@ -278,7 +283,7 @@ export default function Absences() {
                 : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
             }`}
           >
-            {f} {counts[f]}
+            {t(FILTER_LABELS[f])} {counts[f]}
           </button>
         ))}
       </div>
@@ -306,10 +311,10 @@ export default function Absences() {
                 </div>
                 <div className="text-xs text-neutral-500">
                   {formatDate(a.start_date)} → {formatDate(a.end_date)} ·{" "}
-                  {daysCount} {daysCount === 1 ? "giorno" : "giorni"}
+                  {tn("absences.days", daysCount)}
                 </div>
               </div>
-              <Badge className={`rounded-md ${meta.chip}`}>{meta.label}</Badge>
+              <Badge className={`rounded-md ${meta.chip}`}>{t(meta.label)}</Badge>
               <Button
                 variant="ghost"
                 size="sm"
@@ -321,14 +326,14 @@ export default function Absences() {
                     .catch((e) => setError(e.message));
                 }}
               >
-                Elimina
+                {t("common.delete")}
               </Button>
             </div>
           );
         })}
         {filtered.length === 0 && (
           <div className="px-4 py-8 text-center text-sm text-neutral-500">
-            Nessuna assenza in questo filtro.
+            {t("absences.noneInFilter")}
           </div>
         )}
       </div>

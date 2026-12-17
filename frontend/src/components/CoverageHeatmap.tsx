@@ -1,4 +1,5 @@
 import { Coverage, Operator, PlanDetail, Team } from "../api/client";
+import { useT } from "../lib/i18n";
 import { coverageClass } from "../lib/heatmap";
 import { dowShort } from "../lib/format";
 import {
@@ -17,18 +18,19 @@ interface Props {
   operators: Operator[];
 }
 
-const LEGEND: { cls: string; label: string }[] = [
-  { cls: "bg-success-100", label: "Coperto" },
-  { cls: "bg-warning-200", label: "Parziale" },
-  { cls: "bg-danger-300", label: "Scoperto" },
-  { cls: "bg-neutral-50", label: "Nessun requisito" },
-];
+const LEGEND = [
+  { cls: "bg-success-100", label: "heatmap.covered" },
+  { cls: "bg-warning-200", label: "heatmap.partial" },
+  { cls: "bg-danger-300", label: "heatmap.uncovered" },
+  { cls: "bg-neutral-50", label: "heatmap.none" },
+] as const;
 
 function pad(h: number) {
   return h < 10 ? `0${h}` : String(h);
 }
 
 export default function CoverageHeatmap({ detail, coverage, teams, operators }: Props) {
+  const t = useT();
   const planTeams = teams.filter((t) => detail.plan.team_ids.includes(t.id));
   const { h0, h1 } = serviceWindow(planTeams);
   const dates =
@@ -50,7 +52,7 @@ export default function CoverageHeatmap({ detail, coverage, teams, operators }: 
         {LEGEND.map((item) => (
           <span key={item.label} className="inline-flex items-center gap-1.5">
             <span className={`h-3 w-3 rounded border border-neutral-200 ${item.cls}`} />
-            {item.label}
+            {t(item.label)}
           </span>
         ))}
       </div>
@@ -61,7 +63,7 @@ export default function CoverageHeatmap({ detail, coverage, teams, operators }: 
             style={{ gridTemplateColumns: cols }}
           >
             <div className="sticky left-0 z-10 border-r border-neutral-200 bg-surface px-3 py-2 font-medium text-neutral-500">
-              Ora
+              {t("common.hour")}
             </div>
             {dates.map((d) => (
               <div

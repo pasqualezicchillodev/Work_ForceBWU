@@ -1,3 +1,4 @@
+from app.i18n import t
 from app.models import Absence, Operator, Plan, Team
 from app.schemas import (AbsenceIn, AbsenceOut, CoverageIn, OperatorIn, OperatorOut, TeamOut)
 
@@ -31,7 +32,7 @@ def sanitize_alerts(alerts: list) -> list:
                 "tipo": "buco_copertura", "data": a["date"], "ora": a["hour"],
                 "mancanti": a["missing"], "mancanti_con_competenza": a.get("missing_skill", 0),
                 "competenza": a.get("skill"),
-                "reasons": [{"operator_id": r["operator_id"], "nome": r["name"],
+                "reasons": [{"operator_id": r["operator_id"], "nome": f"[OP_{r['operator_id']}]",
                              "motivo": REASON_IT.get(r["reason"], "non disponibile per questa fascia")}
                             for r in a.get("reasons", [])],
             })
@@ -101,7 +102,7 @@ def _missing(name: str, args: dict) -> str | None:
     """Campi obbligatori del tool assenti dal payload: senza questo controllo un
     args["..."] mancante diventa un KeyError, cioè un 500 generico."""
     missing = [k for k in _REQUIRED.get(name, []) if k not in args]
-    return f"Payload azione non valido: manca {', '.join(missing)}" if missing else None
+    return t("action_payload_missing", fields=", ".join(missing)) if missing else None
 
 
 def execute_read(name: str, args: dict, db):
@@ -110,9 +111,13 @@ def execute_read(name: str, args: dict, db):
     if name == "list_teams":
         return [TeamOut.model_validate(t).model_dump() for t in db.query(Team).all()]
     if name == "list_operators":
-        return [OperatorOut.model_validate(o).model_dump() for o in db.query(Operator).all()]
+        # il nome non esce mai: solo il segnaposto, che il backend rimette al suo posto
+        return [{**OperatorOut.model_validate(o).model_dump(), "name": f"[OP_{o.id}]"}
+                for o in db.query(Operator).all()]
     if name == "list_absences":
-        return [AbsenceOut.model_validate(a).model_dump() for a in db.query(Absence).all()]
+        # il motivo (malattia compresa) resta nel database: al provider arriva solo "assente"
+        return [{**{k: v for k, v in AbsenceOut.model_validate(a).model_dump().items()
+                    if k != "type"}, "stato": "assente"} for a in db.query(Absence).all()]
     if name == "list_plans":
         return [{"id": p.id, "nome": p.name, "stato": p.status,
                  "dal": p.start_date.isoformat(), "al": p.end_date.isoformat(),
@@ -120,7 +125,7 @@ def execute_read(name: str, args: dict, db):
     if name == "get_plan_alerts":
         plan = db.get(Plan, args["plan_id"])
         return sanitize_alerts(plan.alerts) if plan else {"error": "piano non trovato"}
-    return {"error": f"tool sconosciuto: {name}"}
+    return {"error": t("tool_unknown", name=name)}
 
 
 _ID_FIELDS = {"operator_id": Operator, "operator_ids": Operator,
@@ -162,7 +167,7 @@ def execute_write(name: str, args: dict, db) -> dict:
         values = args[key] if isinstance(args[key], list) else [args[key]]
         # come _id_name: solo int veri, non bool, float o stringhe che pydantic/db.get coerciscono
         if any(type(v) is not int for v in values):
-            raise ToolError(f"Payload azione non valido: {key} deve contenere id interi")
+            raise ToolError(t("action_ids_int", field=key))
     if name == "create_operator":
         # la stessa route REST: anche i team devono esistere (l'azione può essere
         # confermata dopo che il team è stato cancellato)
@@ -177,7 +182,7 @@ def execute_write(name: str, args: dict, db) -> dict:
     if name == "set_coverage":
         data = CoverageIn(**args)
         if not db.get(Team, data.team_id):
-            raise ToolError("team inesistente")
+            raise ToolError(t("tool_team_missing"))
         from app.routers.coverage import upsert
         upsert(db, data)
         db.commit()
@@ -189,4 +194,4 @@ def execute_write(name: str, args: dict, db) -> dict:
         from app.routers.plans import extend_plan
         from app.schemas import PlanExtendIn
         return extend_plan(args["plan_id"], PlanExtendIn(weeks=args.get("weeks", 1)), db)
-    raise ToolError(f"tool sconosciuto: {name}")
+    raise ToolError(t("tool_unknown", name=name))

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, Operator, Team } from "../api/client";
+import { api, apiFetch, Operator, Team } from "../api/client";
 import {
   Alert,
   Badge,
@@ -14,6 +14,7 @@ import {
 import ConfirmDelete from "../components/ConfirmDelete";
 import { operatorDeleteWarning } from "../lib/deleteWarning";
 import { initials } from "../lib/format";
+import { tn, useT } from "../lib/i18n";
 
 const empty = {
   name: "",
@@ -39,6 +40,7 @@ const DAILY_HOURS_OPTIONS = [
 ];
 
 export default function Operators() {
+  const t = useT();
   const [operators, setOperators] = useState<Operator[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [form, setForm] = useState(empty);
@@ -139,10 +141,8 @@ export default function Operators() {
         method: "POST",
         body: JSON.stringify({ operator_ids: [...selected], team_id: batchTeam, remove }),
       });
-      const team = teams.find((t) => t.id === batchTeam)?.name;
-      setBatchMsg(
-        `${selected.size} operatori ${remove ? "tolti dal" : "assegnati al"} team ${team}`,
-      );
+      const team = teams.find((tm) => tm.id === batchTeam)?.name;
+      setBatchMsg(t(remove ? "operators.batchRemoved" : "operators.batchAdded", { n: selected.size, team: team ?? "" }));
       setSelected(new Set());
       load();
     } catch (e) {
@@ -156,7 +156,7 @@ export default function Operators() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("http://localhost:8000/api/operators/import", {
+      const res = await apiFetch("/operators/import", {
         method: "POST",
         body: fd,
       });
@@ -172,15 +172,15 @@ export default function Operators() {
     <PageScroll className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-neutral-900">Operatori</h1>
+          <h1 className="text-xl font-semibold text-neutral-900">{t("nav.operators")}</h1>
           <p className="mt-0.5 text-sm text-neutral-500">
-            {operators.length} operatori nel sistema
+            {tn("operators.inSystem", operators.length)}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-surface px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
             <Icon name="upload" size={14} />
-            Importa CSV
+            {t("operators.importCsv")}
             <input
               type="file"
               accept=".csv"
@@ -202,7 +202,7 @@ export default function Operators() {
             className="gap-1.5"
           >
             <Icon name="plus" size={14} />
-            Nuovo operatore
+            {t("operators.new")}
           </Button>
         </div>
       </div>
@@ -211,22 +211,22 @@ export default function Operators() {
       {batchMsg && <p className="text-xs text-neutral-600">{batchMsg}</p>}
       {selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm">
-          <span className="font-medium text-brand-800">{selected.size} selezionati</span>
+          <span className="font-medium text-brand-800">{t("operators.selected", { n: selected.size })}</span>
           <Select
             className="w-auto"
-            aria-label="Team"
+            aria-label={t("common.team")}
             value={batchTeam}
             onChange={(e) => setBatchTeam(e.target.value === "" ? "" : Number(e.target.value))}
           >
-            <option value="">Scegli un team…</option>
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
+            <option value="">{t("operators.chooseTeam")}</option>
+            {teams.map((team) => (
+              <option key={team.id} value={team.id}>
+                {team.name}
               </option>
             ))}
           </Select>
           <Button size="sm" disabled={batchTeam === ""} onClick={() => assignBatch(false)}>
-            Assegna al team
+            {t("operators.assign")}
           </Button>
           <Button
             size="sm"
@@ -234,18 +234,18 @@ export default function Operators() {
             disabled={batchTeam === ""}
             onClick={() => assignBatch(true)}
           >
-            Togli dal team
+            {t("operators.unassign")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
-            Annulla selezione
+            {t("operators.clearSelection")}
           </Button>
         </div>
       )}
       {importResult && (
         <p className="text-xs text-neutral-600">
-          Importate {importResult.imported} righe
+          {t("import.done", { n: importResult.imported })}
           {importResult.errors.length > 0 &&
-            ` — errori: ${importResult.errors.join("; ")}`}
+            t("import.errors", { errors: importResult.errors.join("; ") })}
         </p>
       )}
 
@@ -257,18 +257,18 @@ export default function Operators() {
           >
             <input
               type="checkbox"
-              aria-label="Seleziona tutti"
+              aria-label={t("operators.selectAll")}
               className={ROW_CHECKBOX}
               checked={allSelected}
               onChange={() =>
                 setSelected(allSelected ? new Set() : new Set(operators.map((o) => o.id)))
               }
             />
-            <div>Operatore</div>
-            <div>Ore/giorno</div>
-            <div>Max giorni</div>
-            <div>Straord.</div>
-            <div>Team</div>
+            <div>{t("absences.operator")}</div>
+            <div>{t("operators.colHours")}</div>
+            <div>{t("operators.colMaxDays")}</div>
+            <div>{t("operators.colOvertime")}</div>
+            <div>{t("common.team")}</div>
             <div />
           </div>
           {operators.map((o) => {
@@ -281,7 +281,7 @@ export default function Operators() {
               >
                 <input
                   type="checkbox"
-                  aria-label={`Seleziona ${o.name}`}
+                  aria-label={t("operators.select", { name: o.name })}
                   className={ROW_CHECKBOX}
                   checked={selected.has(o.id)}
                   onChange={() => toggleSelected(o.id)}
@@ -318,18 +318,18 @@ export default function Operators() {
                         : "bg-neutral-100 text-neutral-500"
                     }`}
                   >
-                    {o.overtime_allowed ? "sì" : "no"}
+                    {(o.overtime_allowed ? t("common.yes") : t("common.no")).toLowerCase()}
                   </span>
                 </div>
                 <div className="truncate text-neutral-600">
                   {o.team_ids
-                    .map((id) => teams.find((t) => t.id === id)?.name)
+                    .map((id) => teams.find((team) => team.id === id)?.name)
                     .filter(Boolean)
                     .join(", ") || "—"}
                 </div>
                 <div className="flex justify-end gap-1">
                   <Button variant="ghost" size="sm" onClick={() => edit(o)}>
-                    Modifica
+                    {t("common.edit")}
                   </Button>
                   <Button
                     variant="ghost"
@@ -340,7 +340,7 @@ export default function Operators() {
                       setConfirmDelete({ op: o, x: r.right - 268, y: r.bottom + 6 });
                     }}
                   >
-                    Elimina
+                    {t("common.delete")}
                   </Button>
                 </div>
               </div>
@@ -352,7 +352,7 @@ export default function Operators() {
               y={confirmDelete.y}
               question={
                 <>
-                  Eliminare l&apos;operatore{" "}
+                  {t("del.operatorQ")}{" "}
                   <span className="font-semibold">{confirmDelete.op.name}</span>?
                 </>
               }
@@ -377,24 +377,24 @@ export default function Operators() {
           )}
           {operators.length === 0 && (
             <div className="px-4 py-8 text-center text-sm text-neutral-500">
-              Nessun operatore.
+              {t("operators.none")}
             </div>
           )}
         </div>
 
         {formOpen && (
           <Card
-            title={editingId ? "Modifica operatore" : "Nuovo operatore"}
+            title={editingId ? t("operators.edit") : t("operators.new")}
             className="w-[300px] shrink-0"
           >
             <div className="space-y-3">
               <Input
-                placeholder="Nome"
+                placeholder={t("operators.name")}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
               <label className="block text-xs text-neutral-600">
-                Ore giornaliere
+                {t("operators.dailyHours")}
                 <Select
                   className="mt-1"
                   options={DAILY_HOURS_OPTIONS}
@@ -405,7 +405,7 @@ export default function Operators() {
                 />
               </label>
               <label className="block text-xs text-neutral-600">
-                Max giorni/settimana
+                {t("operators.maxDays")}
                 <Input
                   type="number"
                   className="mt-1"
@@ -416,14 +416,14 @@ export default function Operators() {
                 />
               </label>
               <Checkbox
-                label="Straordinario consentito"
+                label={t("operators.overtimeAllowed")}
                 checked={form.overtime_allowed}
                 onChange={(e) =>
                   setForm({ ...form, overtime_allowed: e.target.checked })
                 }
               />
               <div>
-                <div className="mb-1.5 text-xs text-neutral-600">Competenze</div>
+                <div className="mb-1.5 text-xs text-neutral-600">{t("operators.skills")}</div>
                 <div className="flex flex-wrap gap-1.5">
                   {knownSkills.map((s) => {
                     const on = form.skills.includes(s);
@@ -445,24 +445,24 @@ export default function Operators() {
                 </div>
                 <Input
                   className="mt-2"
-                  placeholder="Nuova skill…"
+                  placeholder={t("operators.newSkill")}
                   value={form.skillDraft}
                   onChange={(e) => setForm({ ...form, skillDraft: e.target.value })}
                 />
               </div>
               <div className="space-y-1">
-                <div className="text-xs text-neutral-600">Team</div>
-                {teams.map((t) => (
+                <div className="text-xs text-neutral-600">{t("common.team")}</div>
+                {teams.map((team) => (
                   <Checkbox
-                    key={t.id}
-                    label={t.name}
-                    checked={form.team_ids.includes(t.id)}
-                    onChange={() => toggleTeam(t.id)}
+                    key={team.id}
+                    label={team.name}
+                    checked={form.team_ids.includes(team.id)}
+                    onChange={() => toggleTeam(team.id)}
                   />
                 ))}
               </div>
               <Button onClick={save} disabled={!form.name} className="w-full">
-                {editingId ? "Aggiorna" : "Crea"}
+                {editingId ? t("common.update") : t("common.create")}
               </Button>
             </div>
           </Card>

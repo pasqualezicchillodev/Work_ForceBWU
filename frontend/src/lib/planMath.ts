@@ -1,3 +1,5 @@
+import { monthShort } from "./format";
+import { t } from "./i18n";
 import type { Assignment, Coverage, Operator, PlanAlert, Team } from "../api/client";
 
 export function datesOf(start: string, end: string): string[] {
@@ -165,9 +167,6 @@ function isoWeek(iso: string): { week: number; year: number } {
   return { week, year };
 }
 
-const MONTH_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu",
-  "lug", "ago", "set", "ott", "nov", "dic"];
-
 /** ISO-week groups over `dates`. Partial leading/trailing weeks get shorter spans. */
 export function weekBands(
   dates: string[],
@@ -208,11 +207,11 @@ export function weekBands(
     const [, m1, day1] = d1.split("-");
     const range =
       m0 === m1
-        ? `${Number(day0)}–${Number(day1)} ${MONTH_SHORT[Number(m0) - 1]}`
-        : `${Number(day0)} ${MONTH_SHORT[Number(m0) - 1]}–${Number(day1)} ${MONTH_SHORT[Number(m1) - 1]}`;
+        ? `${Number(day0)}–${Number(day1)} ${monthShort(Number(m0))}`
+        : `${Number(day0)} ${monthShort(Number(m0))}–${Number(day1)} ${monthShort(Number(m1))}`;
     return {
       gridColumn: `${startCol} / span ${span}`,
-      label: `Settimana ${g.week}`,
+      label: t("week.label", { n: g.week }),
       range,
       coverage,
       gaps,

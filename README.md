@@ -27,8 +27,10 @@ Work_ForceBWU turns this into a planning problem it can solve:
 4. You see at a glance where coverage is short and why. You fix the plan by hand where you
    want, and the app checks every change against the same rules.
 
-An AI assistant ("R2D2") sits beside the plan. It answers questions such as "why is
-Tuesday 9:00 uncovered?" and proposes changes, which you confirm before they are applied.
+An AI assistant ("Frenk") sits beside the plan. It answers questions such as "why is
+Tuesday 9:00 uncovered?" and proposes changes, which you confirm before they are applied. Operator names are replaced by placeholders
+before anything is sent to the AI provider, and absence reasons are not sent. For maximum
+privacy the base URL in Settings can point to a local OpenAI-compatible server (not tested).
 
 The solver proposes and the planner decides.
 
@@ -105,6 +107,17 @@ cd backend
 source .venv/bin/activate
 uvicorn app.main:app --reload --port 8000
 ```
+
+The AI assistant's API key can come from the `WORKFORCE_API_KEY` environment variable, which
+wins over any key saved in the Settings page. Either set it in the shell before starting
+the backend, or put `WORKFORCE_API_KEY=...` in `backend/.env` (the
+file is git-ignored) and start with:
+
+```bash
+uvicorn app.main:app --reload --port 8000 --env-file .env
+```
+
+If the variable is not set, the key saved from the Settings page is used instead.
 
 After pulling changes that add migrations, stop the backend and run `alembic upgrade head`
 again.
@@ -195,15 +208,19 @@ PRODUCT.md           product and design principles
 
 ## Notes
 
-- The user interface, the assistant's answers and the API error messages are in Italian.
-  The CSV column names are Italian too.
-- Coverage can require one skill today: `english`, in lowercase. An operator whose skill is
-  written differently (for example `English`) does not count as skilled.
+- The user interface is in Italian or English, chosen from the browser language and the
+  IT/EN switch in the top bar. The API error messages and the assistant's answers follow the
+  same language through the `Accept-Language` request header (`en` for English, Italian
+  otherwise). The CSV column names are Italian.
+- Coverage can require one skill today: `english`. Skills are compared without telling
+  uppercase from lowercase and without surrounding spaces, so `English` counts as `english`.
 - Data lives in `backend/workforce.db`, a SQLite file that is not committed.
 - The assistant's API key is stored in plain text in that database. It is never sent back to
   the browser.
 - The app is meant to run on your own computer, for one planner at a time. It has no login:
   do not expose the backend on a network. See [SECURITY.md](SECURITY.md).
+- The Inter font is bundled through `@fontsource/inter` under the SIL Open Font License 1.1;
+  the interface loads no fonts from third-party servers.
 
 ## Contributing
 

@@ -3,11 +3,12 @@ import io
 
 from fastapi import HTTPException, UploadFile
 
+from app.i18n import t
 
 async def read_csv_upload(file: UploadFile) -> csv.DictReader:
     """Legge un CSV caricato in UTF-8 (con o senza BOM); altrimenti 400."""
     try:
         content = (await file.read()).decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise HTTPException(400, "File non valido: usare un CSV con codifica UTF-8")
+        raise HTTPException(400, t("csv_bad_encoding"))
     return csv.DictReader(io.StringIO(content))
