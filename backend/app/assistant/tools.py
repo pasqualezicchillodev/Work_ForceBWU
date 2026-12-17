@@ -119,6 +119,46 @@ TOOLS = [
 
 _WRITE = {t["name"] for t in TOOLS if t["write"]}
 _REQUIRED = {t["name"]: t["parameters"]["required"] for t in TOOLS}
+READ_TOOLS = [t for t in TOOLS if not t["write"]]
+
+
+def sanitize_write_result(name: str, result: dict) -> dict:
+    """Pulisce l'esito di una scrittura prima che torni al provider AI: nomi
+    sostituiti da `[OP_<id>]`, alert sanitizzati e nessun dettaglio interno."""
+    if name == "create_operator":
+        op = result["created"]
+        return {"created": {**op, "name": f"[OP_{op['id']}]"}}
+    if name == "create_absence":
+        return {"created": "absence"}
+    if name == "set_coverage":
+        return {"updated": "coverage"}
+    if name in ("run_plan", "extend_plan"):
+        alerts = result.get("alerts", [])
+        out = {
+            "status": result["status"],
+            "assignments": result["assignments"],
+            "n_alerts": len(alerts),
+            "alerts": sanitize_alerts(alerts),
+        }
+        if name == "extend_plan":
+            out["extended_to"] = result["extended_to"]
+            out["coverage_copied"] = result["coverage_copied"]
+            out["unpinned"] = result["unpinned"]
+            out["dropped"] = [
+                {**d, "name": f"[OP_{d['operator_id']}]"} for d in result.get("dropped", [])
+            ]
+        return out
+    return {k: v for k, v in result.items() if k != "soft_report"}
+
+
+def sanitize_action_payload(name: str, payload: dict) -> dict:
+    """Toglie dai parametri dell'azione i dati sensibili per il provider
+    (motivo delle assenze, nome dell'operatore appena creato)."""
+    if name == "create_absence":
+        return {k: v for k, v in payload.items() if k != "type"}
+    if name == "create_operator":
+        return {k: v for k, v in payload.items() if k != "name"}
+    return dict(payload)
 
 
 def is_write(name: str) -> bool:

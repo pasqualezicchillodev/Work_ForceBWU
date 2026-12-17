@@ -859,3 +859,450 @@ def test_new_read_tools_never_leak_operator_names(client, monkeypatch, provider)
     assert "start_hour" in sent and "required" in sent
     assert res["reply"] == "Nicolò Verdi lavora dalle 9 alle 18"
     assert res["reply_masked"] == f"[OP_{op_id}] lavora dalle 9 alle 18"
+
+
+def _db_pending_action(client, action_id: int):
+    from app.db import get_db
+    from app.models import PendingAction
+    db_gen = client.app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    try:
+        return db.get(PendingAction, action_id)
+    finally:
+        db.close()
+
+
+def test_sanitize_write_result_and_action_payload():
+    from app.assistant.tools import sanitize_action_payload, sanitize_write_result
+
+    op_out = sanitize_write_result("create_operator", {
+        "created": {"id": 4, "name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [1]}})
+    assert op_out == {"created": {"id": 4, "name": "[OP_4]", "daily_hours": 8, "team_ids": [1]}}
+
+    ext_out = sanitize_write_result("extend_plan", {
+        "status": "OPTIMAL",
+        "assignments": 5,
+        "alerts": [{"type": "COVERAGE_GAP", "date": "2026-08-03", "hour": 9, "missing": 1,
+                    "reasons": [{"operator_id": 4, "name": "Nicolò Verdi", "reason": "absent"}]}],
+        "soft_report": {"weekend_spread": 2},
+        "extended_to": "2026-08-10",
+        "coverage_copied": 3,
+        "unpinned": 1,
+        "dropped": [{"operator_id": 4, "name": "Nicolò Verdi", "team_id": 1,
+                     "date": "2026-08-03", "start_hour": 9, "end_hour": 18, "break_hour": 13}],
+    })
+    dumped = json.dumps(ext_out, ensure_ascii=False)
+    assert "Nicolò" not in dumped and "soft_report" not in dumped
+    assert ext_out["dropped"][0]["name"] == "[OP_4]"
+    assert ext_out["alerts"][0]["reasons"][0]["nome"] == "[OP_4]"
+    assert ext_out["extended_to"] == "2026-08-10" and ext_out["n_alerts"] == 1
+
+    assert sanitize_write_result("create_absence", {"created": "absence"}) == {"created": "absence"}
+    assert sanitize_write_result("set_coverage", {"updated": "coverage"}) == {"updated": "coverage"}
+    assert sanitize_write_result("custom", {"ok": True, "soft_report": {"x": 1}}) == {"ok": True}
+
+    assert sanitize_action_payload("create_absence", {
+        "operator_id": 4, "type": "sick", "start_date": "2026-08-03", "end_date": "2026-08-04",
+    }) == {"operator_id": 4, "start_date": "2026-08-03", "end_date": "2026-08-04"}
+    assert sanitize_action_payload("create_operator", {
+        "name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [1],
+    }) == {"daily_hours": 8, "team_ids": [1]}
+    assert sanitize_action_payload("set_coverage", {"team_id": 1, "required": 2}) == {"team_id": 1, "required": 2}
+
+
+def test_pending_actions_share_batch_id_and_store_sanitized_outcomes(client, monkeypatch):
+    configure(client)
+    team_id = client.post("/api/teams", json={
+        "name": "Support", "service_hours": {"mon": [9, 18], "tue": [9, 18]}}).json()["id"]
+    plan_id = client.post("/api/plans", json={
+        "name": "W32", "team_ids": [team_id], "start_date": "2026-08-03", "end_date": "2026-08-04"}).json()["id"]
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [
+            {"id": "t1", "name": "create_operator", "input": {
+                "name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [team_id]}},
+            {"id": "t2", "name": "run_plan", "input": {"plan_id": plan_id}},
+            {"id": "t3", "name": "set_coverage", "input": {
+                "team_id": 999, "date": "2026-08-03", "hour": 9, "required": 1}},
+            {"id": "t4", "name": "set_coverage", "input": {
+                "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 1}},
+        ]},
+        {"text": "Conferma.", "tool_calls": []},
+    ]))
+    res = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "prepara"}]}).json()
+    a1, a2, a3, a4 = (a["id"] for a in res["pending_actions"])
+
+    batches = {_db_pending_action(client, aid).batch_id for aid in (a1, a2, a3, a4)}
+    assert len(batches) == 1 and next(iter(batches)) is not None
+
+    c1 = client.post(f"/api/assistant/actions/{a1}/confirm")
+    assert c1.status_code == 200 and c1.json()["result"]["created"]["name"] == "Nicolò Verdi"
+    row1 = _db_pending_action(client, a1)
+    assert row1.outcome["created"]["name"] == f"[OP_{c1.json()['result']['created']['id']}]"
+
+    c2 = client.post(f"/api/assistant/actions/{a2}/confirm")
+    assert c2.status_code == 200
+    row2 = _db_pending_action(client, a2)
+    assert "soft_report" not in row2.outcome and row2.outcome["assignments"] >= 0
+
+    c3 = client.post(f"/api/assistant/actions/{a3}/confirm")
+    assert c3.status_code == 400
+    assert "error" in _db_pending_action(client, a3).outcome
+
+    r4 = client.post(f"/api/assistant/actions/{a4}/reject")
+    assert r4.status_code == 200
+    assert _db_pending_action(client, a4).outcome == {"status": "rejected"}
+
+
+def test_resume_after_confirm_proposes_next_step_with_own_confirmation(client, monkeypatch):
+    configure(client)
+    team_id = client.post("/api/teams", json={
+        "name": "Support", "service_hours": {"mon": [9, 18], "tue": [9, 18]}}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+    client.post("/api/coverage", json={
+        "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 1})
+    plan_id = client.post("/api/plans", json={
+        "name": "W32", "team_ids": [team_id], "start_date": "2026-08-03", "end_date": "2026-08-04"}).json()["id"]
+
+    seen = []
+
+    async def fake_chat(settings, messages, tools):
+        seen.append(list(messages))
+        n = len(seen)
+        if n == 1:
+            return {"text": None, "tool_calls": [{"id": "t1", "name": "create_absence", "input": {
+                "operator_id": op_id, "type": "sick", "start_date": "2026-08-03", "end_date": "2026-08-03"}}]}
+        if n == 2:
+            return {"text": "Conferma l'assenza.", "tool_calls": []}
+        if n == 3:
+            return {"text": None, "tool_calls": [{"id": "t2", "name": "run_plan", "input": {"plan_id": plan_id}}]}
+        if n == 4:
+            return {"text": "Ora conferma la rigenerazione del piano.", "tool_calls": []}
+        return {"text": "Fatto: assenza inserita e piano rigenerato.", "tool_calls": []}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+
+    c1 = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "registra ferie a Nicolò Verdi e poi rigenera il piano"}]}).json()
+    a1 = c1["pending_actions"][0]["id"]
+    assert client.post(f"/api/assistant/actions/{a1}/confirm").status_code == 200
+    assert len(client.get("/api/absences").json()) == 1
+
+    msgs = [
+        {"role": "user", "content": c1["user_masked"]},
+        {"role": "assistant", "content": c1["reply_masked"]},
+    ]
+    r1 = client.post("/api/assistant/resume", json={"messages": msgs, "action_ids": [a1]})
+    assert r1.status_code == 200
+    r1_data = r1.json()
+    resume_blob = json.dumps(seen[2], ensure_ascii=False)
+    for banned in ("sick", "Nicolò", "Verdi"):
+        assert banned not in resume_blob
+    assert "CONFERMATA" in resume_blob
+    assert client.get(f"/api/plans/{plan_id}").json()["plan"]["status"] == "draft"
+    assert len(r1_data["pending_actions"]) == 1
+    a2 = r1_data["pending_actions"][0]["id"]
+    assert a2 != a1
+    assert _db_pending_action(client, a2).batch_id != _db_pending_action(client, a1).batch_id
+
+    assert client.post(f"/api/assistant/actions/{a2}/confirm").status_code == 200
+    assert client.get(f"/api/plans/{plan_id}").json()["plan"]["status"] == "solved"
+
+    msgs.extend([
+        {"role": "user", "content": r1_data["resume_masked"]},
+        {"role": "assistant", "content": r1_data["reply_masked"]},
+    ])
+    r2 = client.post("/api/assistant/resume", json={"messages": msgs, "action_ids": [a2]})
+    assert r2.status_code == 200
+    assert r2.json()["pending_actions"] == []
+    assert "piano rigenerato" in r2.json()["reply"]
+    resume2_blob = json.dumps(seen[4], ensure_ascii=False)
+    assert "soft_report" not in resume2_blob and "Nicolò" not in resume2_blob
+
+
+def test_resume_after_reject_informs_model(client, monkeypatch):
+    configure(client)
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Maria Rossi", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+
+    seen = []
+
+    async def fake_chat(settings, messages, tools):
+        seen.append(list(messages))
+        n = len(seen)
+        if n == 1:
+            return {"text": None, "tool_calls": [{"id": "t1", "name": "create_absence", "input": {
+                "operator_id": op_id, "type": "vacation", "start_date": "2026-08-03", "end_date": "2026-08-03"}}]}
+        if n == 2:
+            return {"text": "Conferma l'assenza.", "tool_calls": []}
+        if n == 3:
+            return {"text": None, "tool_calls": [{"id": "t2", "name": "set_coverage", "input": {
+                "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 1}}]}
+        return {"text": "Va bene, ho proposto invece la copertura.", "tool_calls": []}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+
+    c1 = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "ferie a Maria Rossi"}]}).json()
+    a1 = c1["pending_actions"][0]["id"]
+    assert client.post(f"/api/assistant/actions/{a1}/reject").status_code == 200
+    assert client.get("/api/absences").json() == []
+
+    r1 = client.post("/api/assistant/resume", json={
+        "messages": [
+            {"role": "user", "content": c1["user_masked"]},
+            {"role": "assistant", "content": c1["reply_masked"]},
+        ],
+        "action_ids": [a1],
+    })
+    assert r1.status_code == 200
+    data = r1.json()
+    assert "RIFIUTATA" in seen[2][-1]["content"]
+    assert "vacation" not in seen[2][-1]["content"]
+    assert len(data["pending_actions"]) == 1
+    assert data["pending_actions"][0]["tool_name"] == "set_coverage"
+    assert client.get("/api/coverage").json() == []
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "google"])
+def test_resume_create_operator_passes_placeholder_and_id_never_real_name(client, monkeypatch, provider):
+    client.put("/api/settings/assistant", json={
+        "provider": provider, "api_key": "k", "base_url": "", "model": ""})
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    captured = []
+
+    async def fake_post(url, headers, body):
+        captured.append(body)
+        n = len(captured)
+        if n == 1:
+            args = {"name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [team_id]}
+            if provider == "anthropic":
+                return {"content": [{"type": "tool_use", "id": "t1", "name": "create_operator", "input": args}]}
+            return {"choices": [{"message": {"content": None, "tool_calls": [{
+                "id": "t1", "type": "function",
+                "function": {"name": "create_operator", "arguments": json.dumps(args)}}]}}]}
+        if n == 2:
+            txt = "Conferma la creazione."
+        else:
+            txt = f"Operatore [OP_{created_op_id}] creato."
+        if provider == "anthropic":
+            return {"content": [{"type": "text", "text": txt}]}
+        return {"choices": [{"message": {"content": txt}}]}
+
+    monkeypatch.setattr("app.assistant.providers._post", fake_post)
+    c1 = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "aggiungi operatore"}]}).json()
+    a1 = c1["pending_actions"][0]["id"]
+    conf = client.post(f"/api/assistant/actions/{a1}/confirm").json()
+    created_op_id = conf["result"]["created"]["id"]
+
+    res = client.post("/api/assistant/resume", json={
+        "messages": [
+            {"role": "user", "content": c1["user_masked"]},
+            {"role": "assistant", "content": c1["reply_masked"]},
+        ],
+        "action_ids": [a1],
+    })
+    assert res.status_code == 200
+    data = res.json()
+    sent = json.dumps(captured[-1]["messages"])
+    for banned in ("Nicolò", "Nicol\\u00f2", "Nicolo", "Verdi"):
+        assert banned not in sent
+    assert f"[OP_{created_op_id}]" in sent and str(created_op_id) in sent
+    assert data["reply"] == "Operatore Nicolò Verdi creato."
+    assert data["reply_masked"] == f"Operatore [OP_{created_op_id}] creato."
+
+
+def test_resume_waits_for_all_pending_in_batch(client, monkeypatch):
+    configure(client)
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Maria Rossi", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+
+    calls = []
+
+    async def fake_chat(settings, messages, tools):
+        calls.append(list(messages))
+        if len(calls) == 1:
+            return {"text": None, "tool_calls": [
+                {"id": "t1", "name": "create_absence", "input": {
+                    "operator_id": op_id, "type": "vacation", "start_date": "2026-08-03", "end_date": "2026-08-03"}},
+                {"id": "t2", "name": "set_coverage", "input": {
+                    "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 1}},
+            ]}
+        if len(calls) == 2:
+            return {"text": "Conferma entrambe.", "tool_calls": []}
+        return {"text": "Ricevuti entrambi gli esiti.", "tool_calls": []}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+
+    c1 = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "fai entrambe"}]}).json()
+    a1, a2 = (a["id"] for a in c1["pending_actions"])
+    msgs = [
+        {"role": "user", "content": c1["user_masked"]},
+        {"role": "assistant", "content": c1["reply_masked"]},
+    ]
+
+    assert client.post(f"/api/assistant/actions/{a1}/confirm").status_code == 200
+    calls_before = len(calls)
+    partial = client.post("/api/assistant/resume", json={"messages": msgs, "action_ids": [a1]})
+    assert partial.status_code == 409
+    assert len(calls) == calls_before
+
+    assert client.post(f"/api/assistant/actions/{a2}/reject").status_code == 200
+    both = client.post("/api/assistant/resume", json={"messages": msgs, "action_ids": [a1, a2]})
+    assert both.status_code == 200
+    last_msg = calls[-1][-1]["content"]
+    assert "CONFERMATA" in last_msg and "RIFIUTATA" in last_msg
+
+
+def test_resume_rejects_pending_or_missing_action(client, monkeypatch):
+    configure(client)
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    monkeypatch.setattr("app.routers.assistant.providers.chat", make_fake_chat([
+        {"text": None, "tool_calls": [{"id": "t1", "name": "set_coverage", "input": {
+            "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 1}}]},
+        {"text": "Conferma.", "tool_calls": []},
+    ]))
+    c1 = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "copertura"}]}).json()
+    a1 = c1["pending_actions"][0]["id"]
+    msgs = [{"role": "user", "content": "copertura"}, {"role": "assistant", "content": c1["reply_masked"]}]
+
+    assert client.post("/api/assistant/resume", json={"messages": msgs, "action_ids": [a1]}).status_code == 409
+    assert client.post("/api/assistant/resume", json={"messages": msgs, "action_ids": [9999]}).status_code == 404
+
+
+def test_resume_after_error_explains_without_retrying(client, monkeypatch):
+    configure(client)
+    team_id = client.post("/api/teams", json={
+        "name": "Support", "service_hours": {"mon": [9, 18]}}).json()["id"]
+    anna_id = client.post("/api/operators", json={
+        "name": "Anna", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+    plan_id = client.post("/api/plans", json={
+        "name": "W32", "team_ids": [team_id], "start_date": "2026-08-03", "end_date": "2026-08-03"}).json()["id"]
+
+    seen_tools = []
+    seen_msgs = []
+
+    async def fake_chat(settings, messages, tools):
+        seen_tools.append(tools)
+        seen_msgs.append(list(messages))
+        n = len(seen_msgs)
+        if n == 1:
+            return {"text": None, "tool_calls": [{"id": "t1", "name": "run_plan", "input": {"plan_id": plan_id}}]}
+        if n == 2:
+            return {"text": "Conferma.", "tool_calls": []}
+        if n == 3:
+            # Anche se il modello provasse comunque a ritentare run_plan, il loop non deve creare nuove azioni
+            return {"text": None, "tool_calls": [{"id": "t2", "name": "run_plan", "input": {"plan_id": plan_id}}]}
+        return {"text": f"[OP_{anna_id}] non riesce a coprire il piano: regola impossibile.", "tool_calls": []}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+    c1 = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "genera il piano"}]}).json()
+    a1 = c1["pending_actions"][0]["id"]
+
+    from app.assistant.tools import ToolError
+    monkeypatch.setattr("app.routers.assistant.execute_write",
+                        lambda *a, **k: (_ for _ in ()).throw(ToolError("Impossibile generare turni per Anna")))
+    assert client.post(f"/api/assistant/actions/{a1}/confirm").status_code == 400
+
+    r1 = client.post("/api/assistant/resume", json={
+        "messages": [
+            {"role": "user", "content": c1["user_masked"]},
+            {"role": "assistant", "content": c1["reply_masked"]},
+        ],
+        "action_ids": [a1],
+    })
+    assert r1.status_code == 200
+    data = r1.json()
+    assert all(not tool["write"] for tool in seen_tools[2])
+    assert data["pending_actions"] == []
+    assert "Anna" not in seen_msgs[2][-1]["content"]
+    assert f"[OP_{anna_id}]" in seen_msgs[2][-1]["content"]
+    assert "error" in json.loads(seen_msgs[3][-1]["content"])
+    assert "Anna" in data["reply"]
+
+
+def test_resume_keeps_step_limit(client, monkeypatch):
+    configure(client)
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    calls = 0
+
+    async def fake_chat(settings, messages, tools):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {"text": None, "tool_calls": [{"id": "t1", "name": "set_coverage", "input": {
+                "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 1}}]}
+        if calls == 2:
+            return {"text": "Conferma.", "tool_calls": []}
+        return {"text": None, "tool_calls": [{"id": f"r{calls}", "name": "list_teams", "input": {}}]}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+    c1 = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "imposta"}]}).json()
+    a1 = c1["pending_actions"][0]["id"]
+    assert client.post(f"/api/assistant/actions/{a1}/confirm").status_code == 200
+
+    calls_before_resume = calls
+    res = client.post("/api/assistant/resume", json={
+        "messages": [
+            {"role": "user", "content": c1["user_masked"]},
+            {"role": "assistant", "content": c1["reply_masked"]},
+        ],
+        "action_ids": [a1],
+    })
+    assert res.status_code == 200
+    assert calls - calls_before_resume == 5
+    assert "limite di passi" in res.json()["reply"]
+
+
+def test_resume_after_validation_error_never_leaks_type_or_name(client, monkeypatch):
+    configure(client)
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+    seen = []
+
+    async def fake_chat(settings, messages, tools):
+        seen.append(list(messages))
+        n = len(seen)
+        if n == 1:
+            return {"text": None, "tool_calls": [
+                {"id": "t1", "name": "create_absence", "input": {
+                    "operator_id": op_id, "type": "sick",
+                    "start_date": "2027-02-10", "end_date": "2027-02-01"}},
+                {"id": "t2", "name": "create_operator", "input": {
+                    "name": "Giulia Bianchi", "daily_hours": 5, "team_ids": [team_id]}},
+            ]}
+        if n == 2:
+            return {"text": "Conferma.", "tool_calls": []}
+        return {"text": "Le date e le ore non erano valide.", "tool_calls": []}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+    c1 = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "fai"}]}).json()
+    a1, a2 = (a["id"] for a in c1["pending_actions"])
+
+    r_abs = client.post(f"/api/assistant/actions/{a1}/confirm")
+    assert r_abs.status_code == 400 and r_abs.json().get("action_status") == "failed"
+    r_op = client.post(f"/api/assistant/actions/{a2}/confirm")
+    assert r_op.status_code == 400 and r_op.json().get("action_status") == "failed"
+
+    res = client.post("/api/assistant/resume", json={
+        "messages": [
+            {"role": "user", "content": c1["user_masked"]},
+            {"role": "assistant", "content": c1["reply_masked"]},
+        ],
+        "action_ids": [a1, a2],
+    })
+    assert res.status_code == 200
+    sent_blob = json.dumps(seen[-1], ensure_ascii=False)
+    for banned in ("sick", "Giulia", "Bianchi", "Nicolò", "Verdi", "input_value"):
+        assert banned not in sent_blob
+        assert banned not in res.json()["resume_masked"]

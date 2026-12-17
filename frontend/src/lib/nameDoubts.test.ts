@@ -55,6 +55,21 @@ describe("toRequest", () => {
       { role: "user", content: "la rosa", ignored_words: ["rosa"] },
     ]);
   });
+
+  it("esclude i messaggi con visibility 'ui' e include quelli con visibility 'backend'", () => {
+    expect(
+      toRequest([
+        u("metti ferie"),
+        a("Conferma."),
+        { role: "assistant", content: "✅ Eseguito", visibility: "ui" },
+        u("Esito: CONFERMATA", { visibility: "backend" }),
+      ]),
+    ).toEqual([
+      { role: "user", content: "metti ferie", ignored_words: [] },
+      { role: "assistant", content: "Conferma.", ignored_words: [] },
+      { role: "user", content: "Esito: CONFERMATA", ignored_words: [] },
+    ]);
+  });
 });
 
 describe("replaceDoubtful", () => {

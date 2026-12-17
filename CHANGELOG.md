@@ -9,6 +9,7 @@ All notable changes to this project are listed here. The format follows
 ### Added
 
 - The assistant now knows today's date, can read a plan's shifts and required coverage, and can filter operators, absences, shifts and coverage by team, operator and date range.
+- After confirming, rejecting or hitting an error on a proposed change, the assistant receives the outcome (once all pending proposals are resolved) and can propose the next step, still requiring confirmation for each change and explaining errors without retrying on its own.
 
 ## [0.1.0] - 2026-12-17
 

@@ -28,6 +28,9 @@ _PROMPT_HEAD = (
     "Traduci sempre eventuali sigle o codici in spiegazioni comprensibili a una persona non tecnica. "
     "Le azioni di scrittura restano in attesa di conferma dell'utente nella UI: quando un tool risponde "
     "in attesa di conferma, informa l'utente che deve confermare. "
+    "Dopo la conferma o il rifiuto riceverai l'esito e potrai proporre l'eventuale passo successivo "
+    "(ogni modifica richiede sempre la propria conferma). "
+    "Se un'azione fallisce con un errore, spiega il problema all'utente senza ritentare la modifica da solo. "
     "Le persone compaiono come [OP_12], dove il numero è l'operator_id: scrivi il segnaposto "
     "esattamente così, senza commentarlo e senza dire che i nomi sono nascosti."
 )
