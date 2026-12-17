@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The assistant now knows today's date, can read a plan's shifts and required coverage, and can filter operators, absences, shifts and coverage by team, operator and date range.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

@@ -1,3 +1,4 @@
+from datetime import date
 import json
 
 import httpx
@@ -9,11 +10,14 @@ _LANGUAGE_LINE = {
     "en": "Always reply in English, concisely and concretely, in the language of a shift manager. ",
 }
 
+_WEEKDAYS_IT = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
+
 _PROMPT_HEAD = (
     f"Ti chiami {ASSISTANT_NAME} e sei l'assistente di un software di workforce planning per call center. "
     "Aiuti a inserire dati (operatori, assenze, coperture), avviare la generazione dei turni "
     "e spiegare in modo semplice il perché delle assegnazioni e degli eventuali buchi di copertura. "
     "{language}"
+    "Oggi è {today_weekday} {today_iso}. "
     "Quando spieghi un'assegnazione o un buco di copertura, parti sempre dal motivo pratico "
     "(chi era disponibile, chi era assente, i limiti di giorni o riposo, le coperture richieste). "
     "Se ti chiedono come nasce il piano, puoi spiegare a grandi linee che un solver rispetta "
@@ -29,8 +33,13 @@ _PROMPT_HEAD = (
 )
 
 
-def system_prompt(lang: str | None = None) -> str:
-    return _PROMPT_HEAD.format(language=_LANGUAGE_LINE[lang or get_lang()])
+def system_prompt(lang: str | None = None, today: date | None = None) -> str:
+    d = today or date.today()
+    return _PROMPT_HEAD.format(
+        language=_LANGUAGE_LINE[lang or get_lang()],
+        today_weekday=_WEEKDAYS_IT[d.weekday()],
+        today_iso=d.isoformat(),
+    )
 
 
 DEFAULT_BASE_URLS = {

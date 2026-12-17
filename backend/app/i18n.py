@@ -65,6 +65,9 @@ MESSAGES = {
         "action_failed": "Errore durante l'esecuzione dell'azione",
         "tool_team_missing": "team inesistente",
         "tool_unknown": "tool sconosciuto: {name}",
+        "tool_bad_int": "Parametro non valido: {field} deve essere un intero",
+        "tool_bad_date": "Parametro non valido: {field} deve essere una data YYYY-MM-DD",
+        "tool_bad_date_range": "Intervallo di date non valido: date_to deve essere >= date_from",
         "plan_infeasible": "Impossibile generare i turni rispettando le ore da contratto: "
                            "controlla giorni di apertura dei team, assenze e regole di riposo",
         "plan_check": "{what} ({reason}): {fix}",
@@ -133,6 +136,9 @@ MESSAGES = {
         "action_failed": "Error while running the action",
         "tool_team_missing": "team does not exist",
         "tool_unknown": "unknown tool: {name}",
+        "tool_bad_int": "Invalid parameter: {field} must be an integer",
+        "tool_bad_date": "Invalid parameter: {field} must be a YYYY-MM-DD date",
+        "tool_bad_date_range": "Invalid date range: date_to must be >= date_from",
         "plan_infeasible": "Cannot generate shifts that respect the contract hours: "
                            "check team opening days, absences and rest rules",
         "plan_check": "{what} ({reason}): {fix}",

@@ -1,3 +1,5 @@
+from datetime import date
+
 from app import i18n
 from app.assistant import providers
 
@@ -58,3 +60,12 @@ def test_lang_from_header():
 
 def test_same_keys_in_both_languages():
     assert i18n.MESSAGES["it"].keys() == i18n.MESSAGES["en"].keys()
+
+
+def test_system_prompt_includes_today_date():
+    monday = date(2026, 8, 3)
+    it_prompt = providers.system_prompt("it", today=monday)
+    en_prompt = providers.system_prompt("en", today=monday)
+    assert "2026-08-03" in it_prompt and "lunedì" in it_prompt
+    assert "2026-08-03" in en_prompt
+    assert date.today().isoformat() in providers.system_prompt()
