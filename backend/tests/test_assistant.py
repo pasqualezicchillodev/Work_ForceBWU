@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import pytest
 import httpx
@@ -469,11 +470,12 @@ def _seed_privacy(client):
     return op_id, plan_id
 
 
-def _scripted_post(provider, plan_id, captured, final="[OP_1] è in malattia"):
-    """Falso `_post`: tre turni di tool di lettura, poi la risposta; cattura i corpi veri."""
-    turns = [[("list_teams", {}), ("list_plans", {})],
-             [("list_operators", {}), ("list_absences", {})],
-             [("get_plan_alerts", {"plan_id": plan_id})]]
+def _scripted_post(provider, plan_id, captured, final="[OP_1] è in malattia", turns=None):
+    """Falso `_post`: turni di tool di lettura, poi la risposta; cattura i corpi veri."""
+    if turns is None:
+        turns = [[("list_teams", {}), ("list_plans", {})],
+                 [("list_operators", {}), ("list_absences", {})],
+                 [("get_plan_alerts", {"plan_id": plan_id})]]
 
     async def fake_post(url, headers, body):
         captured.append(body)
@@ -595,3 +597,265 @@ def test_reply_returns_user_message_masked(client, monkeypatch):
     res = client.post("/api/assistant/chat", json={"messages": [
         {"role": "user", "content": "ferie a Mario Rossi"}]}).json()
     assert res["user_masked"] == f"ferie a [OP_{op}]"
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "google"])
+def test_today_date_reaches_provider(client, monkeypatch, provider):
+    client.put("/api/settings/assistant", json={
+        "provider": provider, "api_key": "k", "base_url": "", "model": ""})
+    captured = []
+
+    async def fake_post(url, headers, body):
+        captured.append(body)
+        if provider == "anthropic":
+            return {"content": [{"type": "text", "text": "ok"}]}
+        return {"choices": [{"message": {"content": "ok"}}]}
+
+    monkeypatch.setattr("app.assistant.providers._post", fake_post)
+    res = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "ciao"}]})
+    assert res.status_code == 200
+    today_iso = date.today().isoformat()
+    if provider == "anthropic":
+        assert today_iso in captured[0]["system"]
+    else:
+        assert captured[0]["messages"][0]["role"] == "system"
+        assert today_iso in captured[0]["messages"][0]["content"]
+
+
+def _call_read_tool(client, monkeypatch, name: str, args: dict):
+    captured = {}
+
+    async def fake_chat(settings, messages, tools):
+        tool_msgs = [m for m in messages if m.get("role") == "tool"]
+        if not tool_msgs:
+            return {"text": None, "tool_calls": [{"id": "t1", "name": name, "input": args}]}
+        captured["result"] = json.loads(tool_msgs[-1]["content"])
+        return {"text": "ok", "tool_calls": []}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_chat)
+    res = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "leggi"}]})
+    assert res.status_code == 200
+    return captured["result"]
+
+
+def test_list_operators_filters_by_team_and_operator(client, monkeypatch):
+    configure(client)
+    t1 = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    t2 = client.post("/api/teams", json={"name": "Sales"}).json()["id"]
+    op1 = client.post("/api/operators", json={"name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [t1]}).json()["id"]
+    op2 = client.post("/api/operators", json={"name": "Anna Bianchi", "daily_hours": 6, "team_ids": [t2]}).json()["id"]
+    op3 = client.post("/api/operators", json={"name": "Marco Neri", "daily_hours": 4, "team_ids": [t1, t2]}).json()["id"]
+
+    all_ops = _call_read_tool(client, monkeypatch, "list_operators", {})
+    assert {o["id"] for o in all_ops} == {op1, op2, op3}
+    assert {o["name"] for o in all_ops} == {f"[OP_{op1}]", f"[OP_{op2}]", f"[OP_{op3}]"}
+
+    team1_ops = _call_read_tool(client, monkeypatch, "list_operators", {"team_id": t1})
+    assert {o["id"] for o in team1_ops} == {op1, op3}
+    assert all(o["name"] == f"[OP_{o['id']}]" for o in team1_ops)
+
+    only_op2 = _call_read_tool(client, monkeypatch, "list_operators", {"operator_id": op2})
+    assert [(o["id"], o["name"]) for o in only_op2] == [(op2, f"[OP_{op2}]")]
+
+    empty = _call_read_tool(client, monkeypatch, "list_operators", {"team_id": t1, "operator_id": op2})
+    assert empty == []
+
+
+def test_list_absences_filters_by_team_operator_and_period(client, monkeypatch):
+    configure(client)
+    t1 = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    t2 = client.post("/api/teams", json={"name": "Sales"}).json()["id"]
+    op1 = client.post("/api/operators", json={"name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [t1]}).json()["id"]
+    op2 = client.post("/api/operators", json={"name": "Anna Bianchi", "daily_hours": 8, "team_ids": [t2]}).json()["id"]
+    a1 = client.post("/api/absences", json={
+        "operator_id": op1, "type": "sick", "start_date": "2026-08-01", "end_date": "2026-08-10"}).json()["id"]
+    a2 = client.post("/api/absences", json={
+        "operator_id": op2, "type": "vacation", "start_date": "2026-08-15", "end_date": "2026-08-16"}).json()["id"]
+
+    by_op = _call_read_tool(client, monkeypatch, "list_absences", {"operator_id": op2})
+    assert [a["id"] for a in by_op] == [a2]
+
+    by_team = _call_read_tool(client, monkeypatch, "list_absences", {"team_id": t1})
+    assert [a["id"] for a in by_team] == [a1]
+
+    t_empty = client.post("/api/teams", json={"name": "Empty"}).json()["id"]
+    assert _call_read_tool(client, monkeypatch, "list_absences", {"team_id": t_empty}) == []
+
+    overlap = _call_read_tool(client, monkeypatch, "list_absences", {
+        "date_from": "2026-08-03", "date_to": "2026-08-07"})
+    assert [a["id"] for a in overlap] == [a1]
+
+    from_only = _call_read_tool(client, monkeypatch, "list_absences", {"date_from": "2026-08-11"})
+    assert [a["id"] for a in from_only] == [a2]
+
+    to_only = _call_read_tool(client, monkeypatch, "list_absences", {"date_to": "2026-08-10"})
+    assert [a["id"] for a in to_only] == [a1]
+
+    for row in overlap + from_only:
+        assert "type" not in row
+        assert row["stato"] == "assente"
+        assert row["operator_name"] == f"[OP_{row['operator_id']}]"
+
+
+def test_read_tools_reject_invalid_filter_values_without_500(client, monkeypatch):
+    configure(client)
+    bad_calls = [
+        ("list_operators", {"team_id": "Support"}),
+        ("list_operators", {"operator_id": True}),
+        ("list_operators", {"team_id": 10**30}),
+        ("list_absences", {"date_from": "domani"}),
+        ("list_absences", {"date_from": "2026-08-10", "date_to": "2026-08-01"}),
+        ("get_plan_alerts", {"plan_id": True}),
+        ("get_plan_alerts", {"plan_id": None}),
+        ("get_plan_alerts", {"plan_id": "uno"}),
+        ("get_plan_alerts", {"plan_id": 10**30}),
+        ("get_plan_alerts", {"plan_id": 999}),
+        ("get_plan_shifts", {"plan_id": 10**30}),
+        ("list_coverage", {"team_id": 10**30}),
+    ]
+    for name, args in bad_calls:
+        res = _call_read_tool(client, monkeypatch, name, args)
+        assert isinstance(res, dict) and isinstance(res.get("error"), str) and res["error"]
+
+    # Verifica localizzazione inglese di "piano non trovato" su get_plan_alerts
+    async def fake_en(settings, messages, tools):
+        tool_msgs = [m for m in messages if m.get("role") == "tool"]
+        if not tool_msgs:
+            return {"text": None, "tool_calls": [{"id": "t1", "name": "get_plan_alerts", "input": {"plan_id": 999}}]}
+        return {"text": tool_msgs[-1]["content"], "tool_calls": []}
+
+    monkeypatch.setattr("app.routers.assistant.providers.chat", fake_en)
+    en_res = client.post(
+        "/api/assistant/chat",
+        headers={"Accept-Language": "en"},
+        json={"messages": [{"role": "user", "content": "alerts?"}]},
+    )
+    assert en_res.status_code == 200 and "Plan not found" in en_res.json()["reply"]
+
+
+def test_list_plans_includes_team_ids(client, monkeypatch):
+    configure(client)
+    team_id = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    client.post("/api/plans", json={"name": "P1", "team_ids": [team_id],
+                "start_date": "2026-08-03", "end_date": "2026-08-03"})
+    plans = _call_read_tool(client, monkeypatch, "list_plans", {})
+    assert plans[0]["team_ids"] == [team_id]
+
+
+def test_get_plan_shifts_reads_and_filters_shifts(client, monkeypatch):
+    configure(client)
+    t1 = client.post("/api/teams", json={"name": "Support", "service_hours": {"mon": [8, 20], "tue": [8, 20]}}).json()["id"]
+    t2 = client.post("/api/teams", json={"name": "Sales", "service_hours": {"mon": [8, 20], "tue": [8, 20]}}).json()["id"]
+    op1 = client.post("/api/operators", json={"name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [t1]}).json()["id"]
+    op2 = client.post("/api/operators", json={"name": "Anna Bianchi", "daily_hours": 6, "team_ids": [t2]}).json()["id"]
+    pid = client.post("/api/plans", json={
+        "name": "W32", "team_ids": [t1, t2], "start_date": "2026-08-03", "end_date": "2026-08-04"}).json()["id"]
+    put = client.put(f"/api/plans/{pid}/assignments", json=[
+        {"operator_id": op2, "team_id": t2, "date": "2026-08-04", "start_hour": 14, "end_hour": 20, "break_hour": None},
+        {"operator_id": op1, "team_id": t1, "date": "2026-08-03", "start_hour": 9, "end_hour": 18, "break_hour": 13},
+        {"operator_id": op1, "team_id": t1, "date": "2026-08-04", "start_hour": 9, "end_hour": 18, "break_hour": 13},
+    ])
+    assert put.status_code == 200
+
+    all_shifts = _call_read_tool(client, monkeypatch, "get_plan_shifts", {"plan_id": pid})
+    assert [(s["date"], s["operator_id"], s["operator_name"], s["team_id"], s["start_hour"], s["end_hour"], s["break_hour"])
+            for s in all_shifts] == [
+        ("2026-08-03", op1, f"[OP_{op1}]", t1, 9, 18, 13),
+        ("2026-08-04", op1, f"[OP_{op1}]", t1, 9, 18, 13),
+        ("2026-08-04", op2, f"[OP_{op2}]", t2, 14, 20, None),
+    ]
+    dumped = json.dumps(all_shifts, ensure_ascii=False)
+    assert "Nicolò" not in dumped and "Anna" not in dumped
+
+    tuesday = _call_read_tool(client, monkeypatch, "get_plan_shifts", {
+        "plan_id": pid, "date_from": "2026-08-04", "date_to": "2026-08-04"})
+    assert [s["operator_id"] for s in tuesday] == [op1, op2]
+
+    by_team = _call_read_tool(client, monkeypatch, "get_plan_shifts", {"plan_id": pid, "team_id": t2})
+    assert len(by_team) == 1 and by_team[0]["operator_id"] == op2
+
+    by_op = _call_read_tool(client, monkeypatch, "get_plan_shifts", {"plan_id": pid, "operator_id": op1})
+    assert [s["date"] for s in by_op] == ["2026-08-03", "2026-08-04"]
+
+    from_only = _call_read_tool(client, monkeypatch, "get_plan_shifts", {"plan_id": pid, "date_from": "2026-08-04"})
+    assert [s["operator_id"] for s in from_only] == [op1, op2]
+
+    to_only = _call_read_tool(client, monkeypatch, "get_plan_shifts", {"plan_id": pid, "date_to": "2026-08-03"})
+    assert [s["operator_id"] for s in to_only] == [op1]
+
+    for bad in ({"plan_id": 999}, {}, {"plan_id": "uno"}, {"plan_id": pid, "date_from": "2026-08-05", "date_to": "2026-08-03"}):
+        err = _call_read_tool(client, monkeypatch, "get_plan_shifts", bad)
+        assert isinstance(err, dict) and err.get("error")
+
+
+def test_list_coverage_reads_and_filters(client, monkeypatch):
+    configure(client)
+    t1 = client.post("/api/teams", json={"name": "Support"}).json()["id"]
+    t2 = client.post("/api/teams", json={"name": "Sales"}).json()["id"]
+    client.post("/api/coverage", json={
+        "team_id": t2, "date": "2026-08-04", "hour": 10, "required": 3, "required_skill": 1, "skill": "english"})
+    client.post("/api/coverage", json={
+        "team_id": t1, "date": "2026-08-03", "hour": 11, "required": 2, "required_skill": 0})
+    client.post("/api/coverage", json={
+        "team_id": t1, "date": "2026-08-03", "hour": 9, "required": 4, "required_skill": 2, "skill": "english"})
+
+    all_cov = _call_read_tool(client, monkeypatch, "list_coverage", {})
+    assert [(c["date"], c["team_id"], c["hour"], c["required"], c["required_skill"], c["skill"]) for c in all_cov] == [
+        ("2026-08-03", t1, 9, 4, 2, "english"),
+        ("2026-08-03", t1, 11, 2, 0, "english"),
+        ("2026-08-04", t2, 10, 3, 1, "english"),
+    ]
+
+    only_t2 = _call_read_tool(client, monkeypatch, "list_coverage", {"team_id": t2})
+    assert len(only_t2) == 1 and only_t2[0]["team_id"] == t2
+
+    day1 = _call_read_tool(client, monkeypatch, "list_coverage", {
+        "date_from": "2026-08-03", "date_to": "2026-08-03"})
+    assert len(day1) == 2 and all(c["date"] == "2026-08-03" for c in day1)
+
+    cov_from = _call_read_tool(client, monkeypatch, "list_coverage", {"date_from": "2026-08-04"})
+    assert len(cov_from) == 1 and cov_from[0]["date"] == "2026-08-04"
+
+    cov_to = _call_read_tool(client, monkeypatch, "list_coverage", {"date_to": "2026-08-03"})
+    assert len(cov_to) == 2 and all(c["date"] == "2026-08-03" for c in cov_to)
+
+    for bad in ({"team_id": "Support"}, {"date_from": "2026-08-05", "date_to": "2026-08-03"}):
+        err = _call_read_tool(client, monkeypatch, "list_coverage", bad)
+        assert isinstance(err, dict) and err.get("error")
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "google"])
+def test_new_read_tools_never_leak_operator_names(client, monkeypatch, provider):
+    client.put("/api/settings/assistant", json={
+        "provider": provider, "api_key": "k", "base_url": "", "model": ""})
+    team_id = client.post("/api/teams", json={
+        "name": "Support Nicolò Verdi", "service_hours": {"mon": [9, 18], "tue": [9, 18]}}).json()["id"]
+    op_id = client.post("/api/operators", json={
+        "name": "Nicolò Verdi", "daily_hours": 8, "team_ids": [team_id]}).json()["id"]
+    client.post("/api/coverage", json={
+        "team_id": team_id, "date": "2026-08-03", "hour": 9, "required": 1})
+    plan_id = client.post("/api/plans", json={
+        "name": "Turni Nicolò Verdi", "team_ids": [team_id],
+        "start_date": "2026-08-03", "end_date": "2026-08-04"}).json()["id"]
+    run_res = client.post(f"/api/plans/{plan_id}/run")
+    assert run_res.status_code == 200 and run_res.json()["assignments"] == 1
+
+    captured = []
+    turns = [
+        [("get_plan_shifts", {"plan_id": plan_id}),
+         ("list_coverage", {"team_id": team_id}),
+         ("list_operators", {"team_id": team_id}),
+         ("list_absences", {"team_id": team_id})],
+    ]
+    final = f"[OP_{op_id}] lavora dalle 9 alle 18"
+    monkeypatch.setattr("app.assistant.providers._post",
+                        _scripted_post(provider, plan_id, captured, final=final, turns=turns))
+    res = client.post("/api/assistant/chat", json={"messages": [
+        {"role": "user", "content": "turni di Nicolò Verdi?"}]}).json()
+    sent = json.dumps([b["messages"] for b in captured])
+    for banned in ("Nicolò", "Nicol\\u00f2", "Nicolo", "Verdi"):
+        assert banned not in sent
+    assert f"[OP_{op_id}]" in sent
+    assert "start_hour" in sent and "required" in sent
+    assert res["reply"] == "Nicolò Verdi lavora dalle 9 alle 18"
+    assert res["reply_masked"] == f"[OP_{op_id}] lavora dalle 9 alle 18"
