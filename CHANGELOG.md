@@ -6,8 +6,7 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
-Everything below will become the first public release, 0.1.0. When the release is cut, this
-heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes above it.
+## [0.1.0] - 2026-12-17
 
 ### Added
 
@@ -31,6 +30,7 @@ heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes 
 ### Fixed
 
 - Skills are saved in lowercase without surrounding spaces, so an operator with `English` now counts as skilled; a migration fixes existing data.
+
 ### Changed
 
 - The Inter font is now bundled with the app (`@fontsource/inter`, SIL Open Font License 1.1)
@@ -50,4 +50,5 @@ heading becomes `## [0.1.0] - <date>` and a new empty `Unreleased` section goes 
   on the lower bounds.
 - CI actions pinned to full commit SHAs.
 
-[Unreleased]: https://github.com/pasqualezicchillodev/Work_ForceBWU/commits/develop
+[Unreleased]: https://github.com/pasqualezicchillodev/Work_ForceBWU/compare/v0.1.0...develop
+[0.1.0]: https://github.com/pasqualezicchillodev/Work_ForceBWU/releases/tag/v0.1.0
