@@ -36,9 +36,14 @@ export default function App() {
     <div className="flex h-screen flex-col bg-neutral-50 text-sm text-neutral-900">
       <nav className="flex h-[54px] shrink-0 items-center gap-5 bg-brand-900 px-4">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-[26px] w-[26px] items-center justify-center rounded-[7px] bg-white text-[13px] dark:bg-brand-600 font-bold text-brand-900">
-            W
-          </span>
+          <img
+            src="/favicon.svg"
+            alt=""
+            aria-hidden="true"
+            width={26}
+            height={26}
+            className="h-[26px] w-[26px] shrink-0"
+          />
           <h1 className="text-[15px] font-semibold text-white">Work_ForceBWU</h1>
         </div>
         <div className="flex items-center gap-0.5">

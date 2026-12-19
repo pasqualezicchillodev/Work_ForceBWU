@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Replaced the placeholder navbar mark and favicon with the new Roster Cascade logo.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
