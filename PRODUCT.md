@@ -6,83 +6,86 @@ product
 
 ## Users
 
-Responsabili di turno e coordinatori operativi di team con copertura oraria
-continuativa (call center, presidi, servizi con finestra di servizio giornaliera).
-Non sono utenti tecnici e non usano l'app tutto il giorno: ci entrano a inizio
-mese per generare il piano, e poi ci tornano a raffica quando qualcosa cambia
-(un'assenza, un buco di copertura, uno straordinario da confermare).
+Shift supervisors and operations coordinators of teams with continuous hourly
+coverage (call centers, staffed desks, services with a daily service window).
+They are not technical users and do not use the app all day: they open it at the
+start of the month to generate the plan, then come back in bursts when something
+changes (an absence, a coverage gap, overtime to confirm).
 
-Il lavoro reale è quasi sempre lo stesso: guardare la griglia operatori × giorni,
-individuare dove manca gente, spostare o correggere un turno, salvare. È un
-compito di scansione visiva seguito da micro-editing, non di lettura di report.
+The real work is almost always the same: look at the operators × days grid,
+spot where people are missing, move or fix a shift, save. It is a visual
+scanning task followed by micro-editing, not report reading.
 
 ## Product Purpose
 
-Genera piani turni con un solver che rispetta vincoli hard (ore giornaliere
-fisse per operatore, pausa pranzo sui turni da 8h, assenze) e minimizza le
-violazioni soft (omogeneità settimanale degli orari, distribuzione del carico).
-Poi lascia all'utente il controllo manuale: il solver propone, la persona
-decide.
+It generates shift plans with a solver that respects hard constraints (fixed
+daily hours per operator, lunch break on 8-hour shifts, absences) and minimizes
+soft violations (consistent weekly start times, workload distribution).
+Then it leaves manual control to the user: the solver proposes, the person
+decides.
 
-Il successo è che il responsabile chiuda il piano del mese senza aprire Excel,
-e che quando arriva un'assenza dell'ultimo minuto riesca a rimediare in meno di
-un minuto.
+Success means the supervisor closes the month's plan without opening Excel,
+and when a last-minute absence comes in, fixes it in under a minute.
 
 ## Brand Personality
 
-Sobrio, denso, silenzioso. L'interfaccia non deve farsi notare: è uno strumento
-che si usa sotto pressione, con un turno scoperto e qualcuno che aspetta una
-risposta. Voce in italiano, diretta, senza gergo gestionale. Le etichette dicono
-cosa succede ("Rigenera", "Salva", "Ore mancanti"), non cosa sono.
+Sober, dense, quiet. The interface should not draw attention to itself: it is a
+tool used under pressure, with an uncovered shift and someone waiting for an
+answer. The voice, in Italian and English, is direct, with no management jargon.
+Labels say what happens ("Regenerate", "Save", "Missing hours"), not what things
+are.
 
 ## Anti-references
 
-- **Dashboard di monitoraggio.** Big number + label + grafichino, ripetuto in
-  griglia di card. Le metriche qui sono un colpo d'occhio, non il contenuto:
-  chi apre un piano vuole vedere la griglia, non il suo riassunto.
-- **Tool consumer sovra-animati** (Monday, Asana). Ogni transizione decorativa
-  è tempo tolto a chi sta rimediando a un buco di copertura.
-- **ERP di vecchia scuola.** Densità sì, ma non a costo della leggibilità:
-  niente testo grigio chiaro, niente tabelle senza gerarchia.
-- **Modali per ogni conferma.** Se una barra inline basta, la modale è pigrizia.
+- **Monitoring dashboards.** Big number + label + tiny chart, repeated in a grid
+  of cards. Here metrics are a glance, not the content: whoever opens a plan
+  wants to see the grid, not its summary.
+- **Over-animated consumer tools** (Monday, Asana). Every decorative transition
+  is time taken from someone fixing a coverage gap.
+- **Old-school ERP.** Density yes, but not at the cost of readability: no
+  light-gray text, no tables without hierarchy.
+- **A modal for every confirmation.** If an inline bar is enough, a modal is
+  laziness.
 
 ## Design Principles
 
-- **La griglia è il prodotto.** Tutto il resto è cornice e ha un budget
-  verticale. Nessun elemento di contorno può spingere la griglia fuori dalla
-  prima schermata.
-- **Il contesto non scorre via.** Giorni, settimane, nomi degli operatori e
-  totali restano ancorati mentre si naviga: una cella senza intestazione visibile
-  è una cella illeggibile.
-- **Densità leggibile.** Numeri tabulari, contrasto del testo ≥4.5:1, colore
-  usato per lo stato (coperto / parziale / scoperto) e mai per decorazione.
-- **Tutto raggiungibile da tastiera.** L'editing dei turni è la funzione
-  centrale: se si fa solo col mouse, metà del lavoro è più lento del necessario.
-- **Lo stato non salvato si dichiara.** Mai disabilitare un comando senza dire
-  perché; mai perdere una modifica in silenzio.
+- **The grid is the product.** Everything else is framing and has a vertical
+  budget. No surrounding element may push the grid off the first screen.
+- **Context does not scroll away.** Days, weeks, operator names and totals stay
+  pinned while navigating: a cell without a visible header is an unreadable
+  cell.
+- **Readable density.** Tabular figures, text contrast ≥4.5:1, color used for
+  status (covered / partial / uncovered) and never for decoration.
+- **Everything reachable by keyboard.** Shift editing is the core feature: if it
+  only works with the mouse, half the work is slower than it needs to be.
+- **Unsaved state announces itself.** Never disable a command without saying
+  why; never lose an edit silently.
 
 ## Accessibility & Inclusion
 
-Obiettivo WCAG 2.1 AA. In concreto:
+Target: WCAG 2.1 AA. In practice:
 
-- Contrasto ≥4.5:1 sul testo normale, ≥3:1 su testo grande e bordi che
-  veicolano informazione.
-- Il colore non è mai l'unico canale: copertura e assenze portano sempre anche
-  un numero o un codice testuale (FER / PER / MAL).
-- La griglia turni espone semantica `grid` / `row` / `gridcell` con roving
-  tabindex e navigazione a frecce.
-- Focus visibile ovunque (`:focus-visible` di base in `index.css`, ring interno
-  nelle celle adiacenti della griglia).
-- Interfaccia interamente in italiano, formati `GG-MM-AAAA` e `HH:MM`
+- Contrast ≥4.5:1 on normal text, ≥3:1 on large text and on borders that carry
+  information.
+- Color is never the only channel: coverage and absences always also carry a
+  number or a text code (FER / PER / MAL in Italian, VAC / TO / SIC in English).
+- The shift grid exposes `grid` / `row` / `gridcell` semantics with roving
+  tabindex and arrow-key navigation.
+- Visible focus everywhere (base `:focus-visible` in `index.css`, inner ring on
+  adjacent grid cells).
+- Interface in Italian and English (the saved choice, otherwise the browser
+  language: `en*` gives English, anything else Italian). Dates are `DD-MM-YYYY`
+  in Italian and `YYYY-MM-DD` in English, times `HH:MM`
   (`frontend/src/lib/format.ts`).
 
 ## Visual system
 
-La palette è già committata in `frontend/tailwind.config.js` e va preservata:
-off-white `#F9F5F1` come "bianco" globale, accento violetto polveroso (`brand`,
-hue OKLCH 297, chroma bassa), neutri greige caldi (hue 80), semantici mappati
-sulle scale Tailwind (emerald / amber / red / sky). Font: Inter. Ombre: `card`
-ed `elevated`. Le nuove superfici usano questi token, non ne introducono altri.
+The palette is already committed in `frontend/tailwind.config.js` and must be
+preserved: off-white `#F9F5F1` as the global "white", a dusty violet accent
+(`brand`, OKLCH hue 297, low chroma), warm greige neutrals (hue 80), semantic
+colors mapped to the Tailwind scales (emerald / amber / red / sky). Font: Inter.
+Shadows: `card` and `elevated`. New surfaces use these tokens and do not
+introduce new ones.
 
-Tema chiaro e scuro: lo scuro, con lo stesso viola del brand, segue l'impostazione
-di sistema finché l'utente non sceglie con il pulsante nella barra in alto.
+Light and dark theme: the dark theme, with the same brand violet, follows the
+system setting until the user chooses with the button in the top bar.
