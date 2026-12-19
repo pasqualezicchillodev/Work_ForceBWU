@@ -5,6 +5,18 @@ updates:
     target-branch: "develop"
     schedule:
       interval: "weekly"
+    # Major upgrades are tracked in #63 (React 19) and #64 (Tailwind CSS 4), to be done after going public.
+    ignore:
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "tailwindcss"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "pip"
     directory: "/backend"
