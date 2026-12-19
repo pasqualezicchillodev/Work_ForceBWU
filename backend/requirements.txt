@@ -6,7 +6,7 @@ fastapi>=0.168.1,<1
 # Not imported directly: FastAPI alone would still allow vulnerable versions.
 starlette>=1.10.0,<2
 uvicorn[standard]>=0.58.0,<1
-sqlalchemy>=2.0,<3
+sqlalchemy>=2.1.10,<3
 alembic>=1.20.1,<2
 pydantic>=2.14.4,<3
 ortools>=9.10.4067,<10
