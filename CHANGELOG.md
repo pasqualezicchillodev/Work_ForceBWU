@@ -9,7 +9,9 @@ All notable changes to this project are listed here. The format follows
 ### Changed
 
 - Replaced the placeholder navbar mark and favicon with the new Roster Cascade logo.
-- Raised the minimum Pydantic version in `backend/requirements.txt` to 2.9.0 (required by FastAPI 0.168).
+- Raised the minimum Pydantic version in `backend/requirements.txt` to 2.14.4.
+- Raised the minimum versions of backend dependencies in `backend/requirements.txt`: FastAPI 0.168.1, Uvicorn 0.58.0, SQLAlchemy 2.1.10 and OR-Tools 9.15.6755.
+- Updated the frontend toolchain in `frontend/package.json`: Vite 8, @vitejs/plugin-react 6, TypeScript 7 and @types/node 26.
 - Translated `PRODUCT.md` (product and design principles) into English and updated it for the Italian and English interface.
 
 ## [0.2.0] - 2026-12-17
